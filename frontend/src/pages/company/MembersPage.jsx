@@ -16,6 +16,7 @@ import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 
 const PERM_GROUPS = [
+  { title: 'Company', items: ['company:switch'] },
   { title: 'Members', items: ['members:read','members:invite','members:update','members:remove'] },
   { title: 'Roles', items: ['roles:read','roles:write'] },
   { title: 'Workflow', items: ['workflow:read','workflow:write'] },
@@ -111,7 +112,7 @@ export function MembersPage() {
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="bg-white/25 text-left text-slate-500">
               <tr>
                 <th className="px-5 py-3 font-medium">User</th>
                 <th className="px-5 py-3 font-medium">Role</th>
@@ -120,7 +121,7 @@ export function MembersPage() {
                 <th className="px-5 py-3 font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/70">
               {members.map((m) => {
                 const eff = effectivePerms(m);
                 return (
@@ -132,16 +133,16 @@ export function MembersPage() {
                     <td className="px-5 py-3 text-slate-700">{m.roleId?.name}{m.isOwner ? ' (Owner)' : ''}</td>
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap gap-1 max-w-md">
-                        {eff.slice(0, 4).map((p) => <Badge key={p} className="bg-blue-50 text-blue-700">{p}</Badge>)}
+                        {eff.slice(0, 4).map((p) => <Badge key={p} className="bg-blue-50 text-blue-700 border-blue-200">{p}</Badge>)}
                         {eff.length > 4 && <Badge>+{eff.length - 4}</Badge>}
                         {!eff.length && <span className="text-xs text-slate-500">No access</span>}
                       </div>
                     </td>
                     <td className="px-5 py-3"><Badge className={m.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}>{m.status}</Badge></td>
                     <td className="px-5 py-3">
-                      <div className="flex gap-2">
-                        {canUpdate && <Button variant="secondary" className="px-3 py-1.5" onClick={() => openAccess(m)}>Edit access</Button>}
-                        {canUpdate && <Button variant="ghost" className="px-3 py-1.5" onClick={() => updateMut.mutate({ memberId: m._id, payload: { status: m.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' } })}>
+                      <div className="flex items-center gap-2 whitespace-nowrap min-w-max">
+                        {canUpdate && <Button variant="secondary" className="h-9 min-w-[112px] px-4 py-0 text-xs leading-none whitespace-nowrap shrink-0" onClick={() => openAccess(m)}>Edit access</Button>}
+                        {canUpdate && <Button variant="secondary" className="h-9 min-w-[112px] px-4 py-0 text-xs leading-none whitespace-nowrap shrink-0" onClick={() => updateMut.mutate({ memberId: m._id, payload: { status: m.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' } })}>
                           {m.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                         </Button>}
                         {!canUpdate && <span className="text-xs text-slate-500">View only</span>}
@@ -183,7 +184,7 @@ export function MembersPage() {
               </Select>
             </FormField>
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
-              Tip for normal users: give <b>projects:read</b>, <b>tasks:read</b>, <b>tasks:change_state</b> (and optionally <b>tasks:comment</b>). Do not give <b>tasks:create/update/assign</b> if they should only change status of tasks assigned to them.
+              Tip for normal users: give <b>projects:read</b>, <b>tasks:read</b>, <b>tasks:change_state</b> (and optionally <b>tasks:comment</b>). Add <b>company:switch</b> only if they should switch companies from the top bar.
             </div>
             <div className="space-y-4">
               {PERM_GROUPS.map((group) => (

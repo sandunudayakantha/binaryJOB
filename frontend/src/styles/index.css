@@ -3,9 +3,25 @@
 @tailwind utilities;
 
 @layer base {
-  body { @apply bg-slate-50 text-slate-900 antialiased; }
+  body {
+    @apply text-slate-900 antialiased;
+    background:
+      radial-gradient(circle at 12% 18%, rgba(191, 219, 254, 0.75), transparent 30%),
+      radial-gradient(circle at 85% 20%, rgba(219, 234, 254, 0.95), transparent 28%),
+      radial-gradient(circle at 50% 85%, rgba(224, 242, 254, 0.9), transparent 35%),
+      linear-gradient(135deg, #f8fbff 0%, #eef5ff 45%, #e6f0ff 100%);
+    min-height: 100vh;
+  }
 }
 
 @layer components {
-  .card { @apply bg-white rounded-xl border border-slate-200 shadow-sm; }
+  .card {
+    @apply rounded-3xl border border-white/[0.45] bg-white/[0.12] shadow-[0_10px_30px_rgba(59,130,246,0.03)] backdrop-blur-xl;
+  }
+  .glass-surface {
+    @apply border border-white/60 bg-white/[0.35] backdrop-blur-xl shadow-[0_10px_30px_rgba(59,130,246,0.06)];
+  }
+  .glass-soft {
+    @apply border border-white/[0.55] bg-white/[0.28] backdrop-blur-lg;
+  }
 }

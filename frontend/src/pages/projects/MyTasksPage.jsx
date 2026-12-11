@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/molecules/PageHeader.jsx';
 import { Card } from '../../components/atoms/Card.jsx';
 import { Badge } from '../../components/atoms/Badge.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
+import { DatePicker } from '../../components/atoms/DatePicker.jsx';
 import { Select } from '../../components/atoms/Select.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
@@ -49,7 +50,7 @@ export function MyTasksPage() {
       <PageHeader title="My Tasks" description="See tasks assigned to you across projects, with day-wise planning." />
       <Card className="p-4 mb-4 max-w-sm">
         <FormField label="Filter by planned date">
-          <Input type="date" value={plannedDate} onChange={(e) => setPlannedDate(e.target.value)} />
+          <DatePicker value={plannedDate} onChange={(e) => setPlannedDate(e.target.value)} placeholder="Filter by planned date" />
         </FormField>
       </Card>
 

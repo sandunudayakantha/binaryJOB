@@ -1,6 +1,7 @@
 export const PERMISSIONS = {
   COMPANY_READ: 'company:read',
   COMPANY_UPDATE: 'company:update',
+  COMPANY_SWITCH: 'company:switch',
   MEMBERS_READ: 'members:read',
   MEMBERS_INVITE: 'members:invite',
   MEMBERS_UPDATE: 'members:update',

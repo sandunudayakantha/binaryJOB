@@ -3,6 +3,7 @@ import { Project } from '../../models/Project.js';
 import { ProjectMember } from '../../models/ProjectMember.js';
 import { CompanyMember } from '../../models/CompanyMember.js';
 import { Task } from '../../models/Task.js';
+import { TaskActivity } from '../../models/TaskActivity.js';
 
 export const createProject = async (company, payload, actorUserId) => {
   const activeCount = await Project.countDocuments({ companyId: company._id, status: 'ACTIVE' });
@@ -107,4 +108,23 @@ export const removeProjectMember = async (companyId, projectId, userId) => {
   if (!pm) throw new ApiError(404, 'Project member not found', 'PROJECT_MEMBER_NOT_FOUND');
   await pm.deleteOne();
   return { removed: true };
+};
+
+
+export const deleteProject = async (companyId, projectId) => {
+  const project = await getProject(companyId, projectId);
+
+  const tasks = await Task.find({ companyId, projectId }).select('_id').lean();
+  const taskIds = tasks.map((t) => t._id);
+
+  if (taskIds.length) {
+    await TaskActivity.deleteMany({ companyId, projectId, taskId: { $in: taskIds } });
+  } else {
+    await TaskActivity.deleteMany({ companyId, projectId });
+  }
+  await Task.deleteMany({ companyId, projectId });
+  await ProjectMember.deleteMany({ companyId, projectId });
+  await project.deleteOne();
+
+  return { deleted: true, deletedTasksCount: taskIds.length };
 };

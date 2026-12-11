@@ -72,8 +72,39 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
-        <Toaster position="top-right" />
-      </AuthProvider>
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            duration: 3200,
+            style: {
+              borderRadius: '16px',
+              background: 'rgba(255, 255, 255, 0.62)',
+              color: '#0f172a',
+              border: '1px solid rgba(255, 255, 255, 0.8)',
+              backdropFilter: 'blur(14px)',
+              WebkitBackdropFilter: 'blur(14px)',
+              boxShadow: '0 12px 30px rgba(15, 23, 42, 0.10)',
+              padding: '12px 14px',
+              fontSize: '14px',
+            },
+            success: {
+              iconTheme: { primary: '#16a34a', secondary: '#ecfdf5' },
+              style: {
+                background: 'rgba(236, 253, 245, 0.72)',
+                border: '1px solid rgba(167, 243, 208, 0.85)',
+                color: '#166534',
+              },
+            },
+            error: {
+              iconTheme: { primary: '#dc2626', secondary: '#fef2f2' },
+              style: {
+                background: 'rgba(254, 242, 242, 0.78)',
+                border: '1px solid rgba(254, 202, 202, 0.9)',
+                color: '#991b1b',
+              },
+            },
+          }}
+        />      </AuthProvider>
     </QueryClientProvider>
   );
 }

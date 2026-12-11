@@ -15,6 +15,7 @@ router.get('/', requirePermission(PERMISSIONS.PROJECTS_READ), controller.listPro
 router.post('/', validate(createProjectSchema), requirePermission(PERMISSIONS.PROJECTS_CREATE), controller.createProject);
 router.get('/:projectId', validate(projectParamSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_READ), controller.getProject);
 router.patch('/:projectId', validate(updateProjectSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_UPDATE), controller.updateProject);
+router.delete('/:projectId', validate(projectParamSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_DELETE), controller.deleteProject);
 
 router.get('/:projectId/members', validate(projectParamSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_READ), controller.listProjectMembers);
 router.post('/:projectId/members', validate(addProjectMemberSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_UPDATE), controller.addProjectMember);

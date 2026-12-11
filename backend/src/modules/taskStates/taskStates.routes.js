@@ -11,7 +11,8 @@ const router = Router({ mergeParams: true });
 router.use(authenticate, resolveCompanyContext);
 const idSchema = z.object({ params: z.object({ companyId: z.string().min(1), stateId: z.string().min(1) }) });
 
-router.get('/', requirePermission(PERMISSIONS.WORKFLOW_READ), controller.listStates);
+// Allow task state reads for project/task screens without granting Workflow admin page access
+router.get('/', requirePermission(PERMISSIONS.WORKFLOW_READ, PERMISSIONS.WORKFLOW_WRITE, PERMISSIONS.PROJECTS_READ, PERMISSIONS.TASKS_READ), controller.listStates);
 router.post('/', validate(createStateSchema), requirePermission(PERMISSIONS.WORKFLOW_WRITE), controller.createState);
 router.patch('/reorder', validate(reorderSchema), requirePermission(PERMISSIONS.WORKFLOW_WRITE), controller.reorderStates);
 router.patch('/:stateId', validate(updateStateSchema), requirePermission(PERMISSIONS.WORKFLOW_WRITE), controller.updateState);

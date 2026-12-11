@@ -15,6 +15,7 @@ import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 
 const PERMS = [
+  'company:switch',
   'members:read','members:invite','members:update','members:remove',
   'roles:read','roles:write','workflow:read','workflow:write',
   'projects:read','projects:create','projects:update','projects:delete',
@@ -76,13 +77,13 @@ export function RolesPage() {
                 <p className="text-xs text-slate-500 mt-1">{role.slug}</p>
               </div>
               <div className="flex items-center gap-2">
-                {role.isSystem && <Badge className="bg-slate-100 text-slate-700">System</Badge>}
-                {canWriteRoles && <Button variant="secondary" className="px-3 py-1.5" onClick={() => openEdit(role)}>Edit</Button>}
+                {role.isSystem && <Badge className="bg-slate-100/80 text-slate-700 border-slate-300/80">System</Badge>}
+                {canWriteRoles && <Button variant="secondary" className="h-9 px-4 py-0 text-xs leading-none whitespace-nowrap shrink-0" onClick={() => openEdit(role)}>Edit</Button>}
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {(role.permissions || []).slice(0, 8).map((p) => <Badge key={p} className="bg-blue-50 text-blue-700">{p}</Badge>)}
-              {(role.permissions || []).length > 8 && <Badge>+{role.permissions.length - 8} more</Badge>}
+              {(role.permissions || []).slice(0, 8).map((p) => <Badge key={p} className="bg-blue-50/80 text-blue-700 border-blue-200/80">{p}</Badge>)}
+              {(role.permissions || []).length > 8 && <Badge className="bg-white/70 text-slate-600 border-slate-300/80">+{role.permissions.length - 8} more</Badge>}
               {!(role.permissions || []).length && <span className="text-sm text-slate-500">No permissions</span>}
             </div>
           </Card>

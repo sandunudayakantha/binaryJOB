@@ -43,7 +43,7 @@ export function WorkflowPage() {
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-500">
+            <thead className="bg-white/25 text-left text-slate-500">
               <tr>
                 <th className="px-5 py-3 font-medium">Name</th>
                 <th className="px-5 py-3 font-medium">Key</th>
@@ -51,7 +51,7 @@ export function WorkflowPage() {
                 <th className="px-5 py-3 font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/70">
               {states.map((s) => (
                 <tr key={s._id}>
                   <td className="px-5 py-3">
@@ -62,11 +62,11 @@ export function WorkflowPage() {
                   </td>
                   <td className="px-5 py-3 text-slate-600">{s.key}</td>
                   <td className="px-5 py-3 flex gap-2">
-                    {s.isDefault && <Badge className="bg-blue-100 text-blue-700">Default</Badge>}
-                    {s.isTerminal && <Badge className="bg-emerald-100 text-emerald-700">Terminal</Badge>}
+                    {s.isDefault && <Badge className="bg-blue-100 text-blue-700 border-blue-200">Default</Badge>}
+                    {s.isTerminal && <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Terminal</Badge>}
                   </td>
                   <td className="px-5 py-3">
-                    {canWriteWorkflow ? <Button variant="ghost" className="px-3 py-1.5 text-red-600 hover:bg-red-50" onClick={() => deleteMut.mutate(s._id)}>Delete</Button> : <span className="text-xs text-slate-500">View only</span>}
+                    {canWriteWorkflow ? <Button variant="ghost" className="px-3 py-1.5 text-red-600 hover:bg-red-50/70" onClick={() => deleteMut.mutate(s._id)}>Delete</Button> : <span className="text-xs text-slate-500">View only</span>}
                   </td>
                 </tr>
               ))}

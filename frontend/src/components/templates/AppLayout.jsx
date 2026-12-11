@@ -16,12 +16,19 @@ const titleFromPath = (path) => {
 export function AppLayout() {
   const location = useLocation();
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="relative flex h-screen overflow-hidden">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-20 left-20 h-72 w-72 rounded-full bg-white/70 blur-3xl" />
+        <div className="absolute top-1/3 right-10 h-80 w-80 rounded-full bg-blue-200/40 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 h-72 w-72 rounded-full bg-sky-100/70 blur-3xl" />
+      </div>
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <Topbar title={titleFromPath(location.pathname)} />
-        <main className="flex-1 overflow-y-auto p-6">
-          <Outlet />
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="mx-auto max-w-[1600px]">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

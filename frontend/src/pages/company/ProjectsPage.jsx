@@ -49,7 +49,7 @@ export function ProjectsPage() {
                     <div className="text-xs font-medium text-slate-500">{p.key}</div>
                     <h3 className="mt-1 text-lg font-semibold text-slate-900">{p.name}</h3>
                   </div>
-                  <Badge className={p.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}>{p.status}</Badge>
+                  <Badge className={p.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-slate-200 text-slate-700 border-slate-300'}>{p.status}</Badge>
                 </div>
                 {p.description && <p className="mt-3 text-sm text-slate-600 line-clamp-2">{p.description}</p>}
                 <div className="mt-4 flex gap-4 text-xs text-slate-500">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { projectsApi } from '../../api/projects.api.js';
@@ -12,6 +12,7 @@ import { Badge } from '../../components/atoms/Badge.jsx';
 import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
+import { DatePicker } from '../../components/atoms/DatePicker.jsx';
 import { Select } from '../../components/atoms/Select.jsx';
 import { Textarea } from '../../components/atoms/Textarea.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
@@ -21,11 +22,14 @@ import { hasPermission } from '../../utils/permissions.js';
 
 export function ProjectDetailPage() {
   const { companyId, projectId } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { user, permissions } = useAuth();
   const canCreateTask = hasPermission(permissions, 'tasks:create');
-  const canManageProject = hasPermission(permissions, ['projects:update', '*']);
+  const canManageProjectMembers = hasPermission(permissions, ['projects:update']); // add/remove project members
+  const canDeleteProject = hasPermission(permissions, ['projects:delete']);
   const canUpdateTask = hasPermission(permissions, 'tasks:update');
+  const canAssignTasks = hasPermission(permissions, ['tasks:assign', 'tasks:update']); // assign users to tasks
   const canChangeState = hasPermission(permissions, 'tasks:change_state');
   const [open, setOpen] = useState(false);
   const [memberOpen, setMemberOpen] = useState(false);
@@ -34,6 +38,10 @@ export function ProjectDetailPage() {
   const [filters, setFilters] = useState({ plannedDate: '', search: '' });
   const [form, setForm] = useState({ title: '', description: '', priority: 'MEDIUM', stateId: '', assignees: [], plannedDate: '', dueDate: '', attachments: [] });
   const [memberForm, setMemberForm] = useState({ userId: '', projectRole: 'MEMBER' });
+  const [editProjectOpen, setEditProjectOpen] = useState(false);
+  const [projectForm, setProjectForm] = useState({ name: '', key: '', description: '', status: 'ACTIVE', startDate: '', endDate: '' });
+  const [deleteProjectOpen, setDeleteProjectOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   const projectQ = useQuery({ queryKey: ['project', companyId, projectId], queryFn: () => projectsApi.get(companyId, projectId) });
   const tasksQ = useQuery({ queryKey: ['tasks', companyId, projectId, filters], queryFn: () => tasksApi.list(companyId, projectId, { ...filters, plannedDate: filters.plannedDate || undefined, search: filters.search || undefined }) });
@@ -52,6 +60,29 @@ export function ProjectDetailPage() {
     mutationFn: (payload) => projectsApi.addMember(companyId, projectId, payload),
     onSuccess: () => { toast.success('Member added to project'); qc.invalidateQueries({ queryKey: ['project-members', companyId, projectId] }); setMemberOpen(false); setMemberForm({ userId: '', projectRole: 'MEMBER' }); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to add project member'),
+  });
+
+  const updateProjectMut = useMutation({
+    mutationFn: (payload) => projectsApi.update(companyId, projectId, payload),
+    onSuccess: () => {
+      toast.success('Project updated');
+      qc.invalidateQueries({ queryKey: ['project', companyId, projectId] });
+      qc.invalidateQueries({ queryKey: ['projects', companyId] });
+      setEditProjectOpen(false);
+    },
+    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to update project'),
+  });
+
+  const deleteProjectMut = useMutation({
+    mutationFn: () => projectsApi.remove(companyId, projectId),
+    onSuccess: () => {
+      toast.success('Project deleted');
+      qc.invalidateQueries({ queryKey: ['projects', companyId] });
+      setDeleteProjectOpen(false);
+      setDeleteConfirmText('');
+      navigate(`/c/${companyId}/projects`);
+    },
+    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to delete project'),
   });
 
   const changeStateMut = useMutation({
@@ -89,15 +120,30 @@ export function ProjectDetailPage() {
   return (
     <div>
       <PageHeader
-        title={project?.name || 'Project'}
+        title={project ? `${project.key} · ${project.name}` : 'Project'}
         description={project?.description || 'Manage tasks, assignees, and day-wise planning.'}
-        action={<div className="flex gap-2">{canManageProject && <Button variant="secondary" onClick={() => setMemberOpen(true)}>Add project member</Button>}{canCreateTask && <Button onClick={() => setOpen(true)}>Create task</Button>}</div>}
+        action={<div className="flex flex-wrap gap-2">
+          {canManageProjectMembers && <Button variant="secondary" onClick={() => {
+            setProjectForm({
+              name: project?.name || '',
+              key: project?.key || '',
+              description: project?.description || '',
+              status: project?.status || 'ACTIVE',
+              startDate: project?.startDate ? String(project.startDate).slice(0, 10) : '',
+              endDate: project?.endDate ? String(project.endDate).slice(0, 10) : '',
+            });
+            setEditProjectOpen(true);
+          }}>Edit project</Button>}
+          {canManageProjectMembers && <Button variant="secondary" onClick={() => setMemberOpen(true)}>Add project member</Button>}
+          {canCreateTask && <Button onClick={() => setOpen(true)}>Create task</Button>}
+          {canDeleteProject && <Button variant="danger" onClick={() => { setDeleteConfirmText(''); setDeleteProjectOpen(true); }}>Delete project</Button>}
+        </div>}
       />
 
       <Card className="p-4 mb-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <FormField label="Filter by planned date">
-            <Input type="date" value={filters.plannedDate} onChange={(e) => setFilters({ ...filters, plannedDate: e.target.value })} />
+            <DatePicker value={filters.plannedDate} onChange={(e) => setFilters({ ...filters, plannedDate: e.target.value })} placeholder="Filter by planned date" />
           </FormField>
           <FormField label="Search">
             <Input value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} placeholder="Search tasks..." />
@@ -110,7 +156,7 @@ export function ProjectDetailPage() {
 
       <div className="mb-4 flex flex-wrap gap-2">
         {projectMembers.map((m) => (
-          <Badge key={m._id} className="bg-slate-100 text-slate-700">{m.userId?.name} ({m.projectRole.toLowerCase()})</Badge>
+          <Badge key={m._id} className="bg-slate-100 text-slate-700 border-slate-300">{m.userId?.name} ({m.projectRole.toLowerCase()})</Badge>
         ))}
         {!projectMembers.length && <span className="text-sm text-slate-500">No project members yet.</span>}
       </div>
@@ -120,7 +166,7 @@ export function ProjectDetailPage() {
       ) : (
         <div className="grid gap-4 xl:grid-cols-4 lg:grid-cols-2">
           {grouped.map(({ state, tasks: list }) => (
-            <div key={state._id} className="rounded-xl bg-slate-100/70 p-3 min-h-[200px]">
+            <div key={state._id} className="rounded-xl bg-white/20 border border-white/50 backdrop-blur-md p-3 min-h-[200px]">
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: state.color || '#64748b' }} />
@@ -130,7 +176,7 @@ export function ProjectDetailPage() {
               </div>
               <div className="space-y-3">
                 {list.map((task) => (
-                  <button key={task._id} onClick={() => setSelectedTask(task)} className="w-full text-left card p-4 hover:shadow-md transition">
+                  <button key={task._id} onClick={() => setSelectedTask(task)} className="w-full text-left rounded-3xl border border-white/80 bg-white/30 p-4 hover:shadow-[0_12px_30px_rgba(59,130,246,0.10)] transition backdrop-blur-md">
                     <div className="flex items-start justify-between gap-2">
                       <h4 className="font-medium text-slate-900">{task.title}</h4>
                       <Badge className={task.priority === 'URGENT' ? 'bg-red-100 text-red-700' : task.priority === 'HIGH' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700'}>{task.priority}</Badge>
@@ -150,7 +196,7 @@ export function ProjectDetailPage() {
       )}
 
       <Modal title="Create task" open={open} onClose={() => setOpen(false)} wide>
-        <form onSubmit={(e) => { e.preventDefault(); createMut.mutate(form); }} className="space-y-4">
+        <form onSubmit={(e) => { e.preventDefault(); const payload = { ...form }; if (!canAssignTasks) delete payload.assignees; createMut.mutate(payload); }} className="space-y-4">
           <FormField label="Title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></FormField>
           <FormField label="Description"><Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></FormField>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -167,15 +213,39 @@ export function ProjectDetailPage() {
             </FormField>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Planned date (day-wise)"><Input type="date" value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} /></FormField>
-            <FormField label="Due date"><Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></FormField>
+            <FormField label="Planned date (day-wise)"><DatePicker value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} placeholder="Pick planned date" /></FormField>
+            <FormField label="Due date"><DatePicker value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} placeholder="Pick due date" /></FormField>
           </div>
-          <FormField label="Assign members">
-            <Select multiple value={form.assignees} onChange={(e) => setForm({ ...form, assignees: Array.from(e.target.selectedOptions).map((o) => o.value) })} className="min-h-[100px]">
-              {projectMembers.map((m) => <option key={m.userId?._id} value={m.userId?._id}>{m.userId?.name} ({m.userId?.email})</option>)}
-            </Select>
-            <p className="mt-1 text-xs text-slate-500">Hold Ctrl/Cmd to select multiple. Add members to the project first.</p>
-          </FormField>
+          {canAssignTasks ? (
+            <FormField label="Assign members">
+              <div className="rounded-3xl border border-white/[0.55] bg-white/30 p-2 max-h-40 overflow-auto space-y-1 backdrop-blur-sm">
+                {projectMembers.map((m) => {
+                  const id = m.userId?._id;
+                  const checked = form.assignees.includes(id);
+                  return (
+                    <label key={id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          setForm((f) => ({
+                            ...f,
+                            assignees: e.target.checked ? [...f.assignees, id] : f.assignees.filter((x) => x !== id),
+                          }));
+                        }}
+                      />
+                      <span className="text-slate-700">{m.userId?.name} <span className="text-slate-400">({m.userId?.email})</span></span>
+                    </label>
+                  );
+                })}
+                {!projectMembers.length && <div className="px-2 py-2 text-sm text-slate-500">Add project members first.</div>}
+              </div>
+            </FormField>
+          ) : (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              You don't have permission to assign members to tasks.
+            </div>
+          )}
           <FormField label="Attachments (images)">
             <Input type="file" accept="image/*" multiple onChange={(e) => setForm({ ...form, attachments: Array.from(e.target.files || []) })} />
           </FormField>
@@ -206,6 +276,74 @@ export function ProjectDetailPage() {
             <Button type="submit" disabled={addMemberMut.isPending}>Add to project</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal title="Edit project" open={editProjectOpen} onClose={() => setEditProjectOpen(false)}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const payload = {
+              name: projectForm.name.trim(),
+              key: projectForm.key.trim().toUpperCase(),
+              description: projectForm.description,
+              status: projectForm.status,
+              startDate: projectForm.startDate || null,
+              endDate: projectForm.endDate || null,
+            };
+            updateProjectMut.mutate(payload);
+          }}
+          className="space-y-4"
+        >
+          <FormField label="Project name"><Input value={projectForm.name} onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} required /></FormField>
+          <FormField label="Project key"><Input value={projectForm.key} onChange={(e) => setProjectForm({ ...projectForm, key: e.target.value.toUpperCase() })} required maxLength={10} /></FormField>
+          <FormField label="Description"><Textarea rows={3} value={projectForm.description} onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })} /></FormField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Status">
+              <Select value={projectForm.status} onChange={(e) => setProjectForm({ ...projectForm, status: e.target.value })}>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="ARCHIVED">ARCHIVED</option>
+              </Select>
+            </FormField>
+            <div />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Start date"><DatePicker value={projectForm.startDate} onChange={(e) => setProjectForm({ ...projectForm, startDate: e.target.value })} placeholder="Start date" /></FormField>
+            <FormField label="End date"><DatePicker value={projectForm.endDate} onChange={(e) => setProjectForm({ ...projectForm, endDate: e.target.value })} placeholder="End date" /></FormField>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditProjectOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={updateProjectMut.isPending}>Save changes</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal title="Delete project" open={deleteProjectOpen} onClose={() => { if (!deleteProjectMut.isPending) { setDeleteProjectOpen(false); setDeleteConfirmText(''); } }}>
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-red-200 bg-red-50/70 p-4 text-sm text-red-800">
+            <p className="font-medium">This action cannot be undone.</p>
+            <p className="mt-1">Deleting this project will permanently delete the project and <b>all tasks under it</b> (including task activity/notes history).</p>
+          </div>
+          <div className="text-sm text-slate-700">
+            To confirm, type <span className="font-semibold text-slate-900">delete this &quot;{project?.name || 'project'}&quot;</span>
+          </div>
+          <FormField label="Type confirmation text">
+            <Input
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder={`delete this "${project?.name || 'project'}"`}
+            />
+          </FormField>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => { setDeleteProjectOpen(false); setDeleteConfirmText(''); }} disabled={deleteProjectMut.isPending}>Cancel</Button>
+            <Button
+              variant="danger"
+              disabled={deleteProjectMut.isPending || deleteConfirmText.trim().toLowerCase() !== `delete this "${(project?.name || '').trim().toLowerCase()}"`}
+              onClick={() => deleteProjectMut.mutate()}
+            >
+              {deleteProjectMut.isPending ? 'Deleting...' : 'Delete project'}
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <Modal title={selectedTask?.title || 'Task'} open={!!selectedTask} onClose={() => { setSelectedTask(null); setNote(''); }} wide>

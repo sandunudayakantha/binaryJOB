@@ -41,3 +41,8 @@ export const removeProjectMember = asyncHandler(async (req, res) => {
   const data = await service.removeProjectMember(req.company._id, req.params.projectId, req.params.userId);
   res.json(new ApiResponse({ message: 'Project member removed', data }));
 });
+
+export const deleteProject = asyncHandler(async (req, res) => {
+  const data = await service.deleteProject(req.company._id, req.params.projectId);
+  res.json(new ApiResponse({ message: 'Project deleted', data }));
+});
