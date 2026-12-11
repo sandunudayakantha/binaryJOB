@@ -1,0 +1,198 @@
+import { ApiError } from '../../utils/ApiError.js';
+import { Task } from '../../models/Task.js';
+import { TaskState } from '../../models/TaskState.js';
+import { TaskActivity } from '../../models/TaskActivity.js';
+import { ProjectMember } from '../../models/ProjectMember.js';
+import { Project } from '../../models/Project.js';
+
+const ensureProjectInCompany = async (companyId, projectId) => {
+  const project = await Project.findOne({ _id: projectId, companyId });
+  if (!project) throw new ApiError(404, 'Project not found', 'PROJECT_NOT_FOUND');
+  return project;
+};
+
+const ensureAssigneesAreProjectMembers = async (companyId, projectId, assignees = []) => {
+  if (!assignees.length) return;
+  const count = await ProjectMember.countDocuments({ companyId, projectId, userId: { $in: assignees } });
+  if (count !== new Set(assignees.map(String)).size) {
+    throw new ApiError(400, 'All assignees must be members of the project', 'INVALID_ASSIGNEES');
+  }
+};
+
+export const createTask = async (companyId, projectId, actorUserId, payload, files = []) => {
+  await ensureProjectInCompany(companyId, projectId);
+  let stateId = payload.stateId;
+  if (!stateId) {
+    const def = await TaskState.findOne({ companyId, isDefault: true }) || await TaskState.findOne({ companyId }).sort({ order: 1 });
+    if (!def) throw new ApiError(400, 'Company has no task states configured', 'NO_TASK_STATES');
+    stateId = def._id;
+  } else {
+    const state = await TaskState.findOne({ _id: stateId, companyId });
+    if (!state) throw new ApiError(400, 'Invalid task state', 'INVALID_STATE');
+  }
+
+  const assignees = payload.assignees || [];
+  await ensureAssigneesAreProjectMembers(companyId, projectId, assignees);
+
+  const attachments = (files || []).map((f) => ({
+    url: `/uploads/${f.filename}`,
+    filename: f.originalname,
+    mimeType: f.mimetype,
+    size: f.size,
+    uploadedBy: actorUserId,
+    uploadedAt: new Date(),
+  }));
+
+  const task = await Task.create({
+    companyId,
+    projectId,
+    title: payload.title.trim(),
+    description: payload.description || '',
+    stateId,
+    priority: payload.priority || 'MEDIUM',
+    assignees,
+    plannedDate: payload.plannedDate ? new Date(payload.plannedDate) : undefined,
+    dueDate: payload.dueDate ? new Date(payload.dueDate) : undefined,
+    attachments,
+    createdBy: actorUserId,
+    tags: payload.tags || [],
+  });
+
+  await TaskActivity.create({
+    companyId, projectId, taskId: task._id, actorId: actorUserId, type: 'CREATED',
+    note: 'Task created', meta: { title: task.title },
+  });
+
+  return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
+};
+
+export const listTasks = async (companyId, projectId, query = {}) => {
+  await ensureProjectInCompany(companyId, projectId);
+  const filter = { companyId, projectId };
+  if (query.stateId) filter.stateId = query.stateId;
+  if (query.assignee) filter.assignees = query.assignee;
+  if (query.plannedDate) {
+    const d = new Date(query.plannedDate);
+    const next = new Date(d);
+    next.setDate(next.getDate() + 1);
+    filter.plannedDate = { $gte: d, $lt: next };
+  }
+  if (query.search) {
+    filter.$or = [
+      { title: { $regex: query.search, $options: 'i' } },
+      { description: { $regex: query.search, $options: 'i' } },
+    ];
+  }
+  return Task.find(filter)
+    .populate('stateId')
+    .populate('assignees', 'name email avatarUrl')
+    .populate('createdBy', 'name email')
+    .sort({ plannedDate: 1, order: 1, createdAt: -1 });
+};
+
+export const getTask = async (companyId, taskId) => {
+  const task = await Task.findOne({ _id: taskId, companyId })
+    .populate('stateId')
+    .populate('assignees', 'name email avatarUrl')
+    .populate('createdBy', 'name email');
+  if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+  const activity = await TaskActivity.find({ taskId: task._id, companyId })
+    .populate('actorId', 'name email')
+    .populate('fromStateId', 'name key color')
+    .populate('toStateId', 'name key color')
+    .sort({ createdAt: -1 })
+    .limit(100);
+  return { task, activity };
+};
+
+export const updateTask = async (companyId, taskId, actorUserId, payload) => {
+  const task = await Task.findOne({ _id: taskId, companyId });
+  if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+
+  if (payload.assignees) {
+    await ensureAssigneesAreProjectMembers(companyId, task.projectId, payload.assignees);
+    task.assignees = payload.assignees;
+  }
+  if (payload.title) task.title = payload.title.trim();
+  if (payload.description !== undefined) task.description = payload.description;
+  if (payload.priority) task.priority = payload.priority;
+  if (payload.plannedDate !== undefined) task.plannedDate = payload.plannedDate ? new Date(payload.plannedDate) : undefined;
+  if (payload.dueDate !== undefined) task.dueDate = payload.dueDate ? new Date(payload.dueDate) : undefined;
+  if (payload.tags) task.tags = payload.tags;
+  await task.save();
+
+  await TaskActivity.create({
+    companyId, projectId: task.projectId, taskId: task._id, actorId: actorUserId, type: 'UPDATED', note: 'Task updated',
+  });
+
+  return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
+};
+
+export const changeTaskState = async (companyId, taskId, actorUserId, { toStateId, note }) => {
+  const task = await Task.findOne({ _id: taskId, companyId });
+  if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+  const toState = await TaskState.findOne({ _id: toStateId, companyId });
+  if (!toState) throw new ApiError(400, 'Invalid target state', 'INVALID_STATE');
+
+  const fromStateId = task.stateId;
+  task.stateId = toState._id;
+  await task.save();
+
+  await TaskActivity.create({
+    companyId,
+    projectId: task.projectId,
+    taskId: task._id,
+    actorId: actorUserId,
+    type: 'STATE_CHANGED',
+    fromStateId,
+    toStateId: toState._id,
+    note: note || '',
+  });
+
+  return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
+};
+
+export const addNote = async (companyId, taskId, actorUserId, note) => {
+  const task = await Task.findOne({ _id: taskId, companyId });
+  if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+  const activity = await TaskActivity.create({
+    companyId, projectId: task.projectId, taskId: task._id, actorId: actorUserId, type: 'NOTE_ADDED', note,
+  });
+  return activity;
+};
+
+export const addAttachments = async (companyId, taskId, actorUserId, files = []) => {
+  const task = await Task.findOne({ _id: taskId, companyId });
+  if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+  const attachments = (files || []).map((f) => ({
+    url: `/uploads/${f.filename}`,
+    filename: f.originalname,
+    mimeType: f.mimetype,
+    size: f.size,
+    uploadedBy: actorUserId,
+    uploadedAt: new Date(),
+  }));
+  task.attachments.push(...attachments);
+  await task.save();
+  if (attachments.length) {
+    await TaskActivity.create({
+      companyId, projectId: task.projectId, taskId: task._id, actorId: actorUserId,
+      type: 'ATTACHMENT_ADDED', note: `${attachments.length} attachment(s) added`,
+    });
+  }
+  return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
+};
+
+export const listMyTasks = async (companyId, userId, query = {}) => {
+  const filter = { companyId, assignees: userId };
+  if (query.plannedDate) {
+    const d = new Date(query.plannedDate);
+    const next = new Date(d); next.setDate(next.getDate() + 1);
+    filter.plannedDate = { $gte: d, $lt: next };
+  }
+  return Task.find(filter)
+    .populate('stateId')
+    .populate('projectId', 'name key')
+    .populate('assignees', 'name email')
+    .sort({ plannedDate: 1, dueDate: 1, createdAt: -1 });
+};
