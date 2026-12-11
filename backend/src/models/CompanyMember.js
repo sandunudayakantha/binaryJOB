@@ -9,6 +9,11 @@ const companyMemberSchema = new mongoose.Schema(
     isOwner: { type: Boolean, default: false },
     invitedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     joinedAt: { type: Date, default: Date.now },
+    // Per-user access overrides (admin can grant/revoke specific permissions for this member)
+    permissionOverrides: {
+      grant: [{ type: String }],
+      revoke: [{ type: String }],
+    },
   },
   { timestamps: true }
 );

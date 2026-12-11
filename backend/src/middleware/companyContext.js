@@ -24,9 +24,15 @@ export const resolveCompanyContext = asyncHandler(async (req, res, next) => {
   if (company.status !== 'ACTIVE') throw new ApiError(403, 'Company is inactive', 'COMPANY_INACTIVE');
 
   const role = membership.roleId;
-  const permissions = membership.isOwner ? ['*'] : (role?.permissions || []);
+  const basePermissions = membership.isOwner ? ['*'] : (role?.permissions || []);
+  const grants = membership.permissionOverrides?.grant || [];
+  const revokes = new Set(membership.permissionOverrides?.revoke || []);
+  const merged = Array.from(new Set([...basePermissions, ...grants])).filter((p) => !revokes.has(p));
+  const permissions = basePermissions.includes('*') && grants.length === 0 && revokes.size === 0 ? ['*'] : merged;
+
   req.company = company;
   req.membership = membership;
+  req.rolePermissions = basePermissions;
   req.permissions = permissions;
   next();
 });

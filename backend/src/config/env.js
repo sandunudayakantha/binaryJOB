@@ -19,6 +19,10 @@ export const env = {
   jwtAccessExpires: process.env.JWT_ACCESS_EXPIRES || '15m',
   jwtRefreshExpires: process.env.JWT_REFRESH_EXPIRES || '7d',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  clientUrls: (process.env.CLIENT_URLS || process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
   seed: {
     superAdminName: process.env.SEED_SUPER_ADMIN_NAME || 'Super Admin',
     superAdminEmail: process.env.SEED_SUPER_ADMIN_EMAIL || 'superadmin@example.com',

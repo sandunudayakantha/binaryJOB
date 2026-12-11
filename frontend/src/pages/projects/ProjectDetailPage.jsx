@@ -16,10 +16,17 @@ import { Select } from '../../components/atoms/Select.jsx';
 import { Textarea } from '../../components/atoms/Textarea.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
 import { EmptyState } from '../../components/molecules/EmptyState.jsx';
+import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { hasPermission } from '../../utils/permissions.js';
 
 export function ProjectDetailPage() {
   const { companyId, projectId } = useParams();
   const qc = useQueryClient();
+  const { user, permissions } = useAuth();
+  const canCreateTask = hasPermission(permissions, 'tasks:create');
+  const canManageProject = hasPermission(permissions, ['projects:update', '*']);
+  const canUpdateTask = hasPermission(permissions, 'tasks:update');
+  const canChangeState = hasPermission(permissions, 'tasks:change_state');
   const [open, setOpen] = useState(false);
   const [memberOpen, setMemberOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -84,7 +91,7 @@ export function ProjectDetailPage() {
       <PageHeader
         title={project?.name || 'Project'}
         description={project?.description || 'Manage tasks, assignees, and day-wise planning.'}
-        action={<div className="flex gap-2"><Button variant="secondary" onClick={() => setMemberOpen(true)}>Add project member</Button><Button onClick={() => setOpen(true)}>Create task</Button></div>}
+        action={<div className="flex gap-2">{canManageProject && <Button variant="secondary" onClick={() => setMemberOpen(true)}>Add project member</Button>}{canCreateTask && <Button onClick={() => setOpen(true)}>Create task</Button>}</div>}
       />
 
       <Card className="p-4 mb-4">
@@ -109,7 +116,7 @@ export function ProjectDetailPage() {
       </div>
 
       {tasksQ.isLoading ? <LoadingScreen /> : tasks.length === 0 ? (
-        <EmptyState title="No tasks found" description="Create a task or adjust filters." action={<Button onClick={() => setOpen(true)}>Create task</Button>} />
+        <EmptyState title="No tasks found" description={canCreateTask ? "Create a task or adjust filters." : "No tasks found for the selected filters."} action={canCreateTask ? <Button onClick={() => setOpen(true)}>Create task</Button> : null} />
       ) : (
         <div className="grid gap-4 xl:grid-cols-4 lg:grid-cols-2">
           {grouped.map(({ state, tasks: list }) => (
@@ -204,6 +211,11 @@ export function ProjectDetailPage() {
       <Modal title={selectedTask?.title || 'Task'} open={!!selectedTask} onClose={() => { setSelectedTask(null); setNote(''); }} wide>
         {taskDetailQ.isLoading ? <LoadingScreen /> : taskDetail && (
           <div className="space-y-5">
+            {(() => {
+              const isAssignee = (taskDetail.task?.assignees || []).some((u) => String(u._id || u) === String(user?._id));
+              const canChangeThisTask = canUpdateTask || (canChangeState && isAssignee);
+              return (
+                <>
             <div className="flex flex-wrap gap-2">
               <Badge color={taskDetail.task?.stateId?.color}>{taskDetail.task?.stateId?.name}</Badge>
               <Badge>{taskDetail.task?.priority}</Badge>
@@ -224,7 +236,7 @@ export function ProjectDetailPage() {
                 <div className="text-sm font-medium text-slate-900 mb-2">Attachments</div>
                 <div className="flex flex-wrap gap-3">
                   {taskDetail.task.attachments.map((a) => {
-                    const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(//api/v1/?$/, '');
+                    const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
                     const src = a.url?.startsWith('http') ? a.url : `${base}${a.url}`;
                     return (
                       <a key={a._id || a.url} href={src} target="_blank" rel="noreferrer" className="block">
@@ -239,7 +251,7 @@ export function ProjectDetailPage() {
             <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
               <FormField label="Change state / note">
                 <div className="flex gap-2">
-                  <Select id="state-change" defaultValue={taskDetail.task?.stateId?._id} onChange={(e) => {
+                  <Select id="state-change" defaultValue={taskDetail.task?.stateId?._id} disabled={!canChangeThisTask} onChange={(e) => {
                     const toStateId = e.target.value;
                     if (toStateId && toStateId !== String(taskDetail.task?.stateId?._id)) {
                       changeStateMut.mutate({ taskId: taskDetail.task._id, toStateId, note });
@@ -248,13 +260,14 @@ export function ProjectDetailPage() {
                     {states.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
                   </Select>
                 </div>
+                {!canChangeThisTask && <p className="mt-1 text-xs text-slate-500">You can only change status for tasks assigned to you.</p>}
               </FormField>
             </div>
             <FormField label="Add note">
               <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note for this task..." />
             </FormField>
             <div className="flex justify-end">
-              <Button variant="secondary" onClick={() => note.trim() && addNoteMut.mutate({ taskId: taskDetail.task._id, note })} disabled={!note.trim() || addNoteMut.isPending}>Add note</Button>
+              <Button variant="secondary" onClick={() => note.trim() && addNoteMut.mutate({ taskId: taskDetail.task._id, note })} disabled={!note.trim() || addNoteMut.isPending || !canChangeThisTask}>Add note</Button>
             </div>
 
             <div>
@@ -275,6 +288,9 @@ export function ProjectDetailPage() {
                 {!taskDetail.activity?.length && <div className="text-sm text-slate-500">No activity yet.</div>}
               </div>
             </div>
+                </>
+              );
+            })()}
           </div>
         )}
       </Modal>

@@ -13,10 +13,14 @@ import { Input } from '../../components/atoms/Input.jsx';
 import { Textarea } from '../../components/atoms/Textarea.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
 import { EmptyState } from '../../components/molecules/EmptyState.jsx';
+import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { hasPermission } from '../../utils/permissions.js';
 
 export function ProjectsPage() {
   const { companyId } = useParams();
   const qc = useQueryClient();
+  const { permissions } = useAuth();
+  const canCreateProject = hasPermission(permissions, 'projects:create');
   const { data, isLoading } = useQuery({ queryKey: ['projects', companyId], queryFn: () => projectsApi.list(companyId) });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', key: '', description: '' });
@@ -32,9 +36,9 @@ export function ProjectsPage() {
 
   return (
     <div>
-      <PageHeader title="Projects" description="Create and manage projects. Members can be assigned to multiple projects." action={<Button onClick={() => setOpen(true)}>Create project</Button>} />
+      <PageHeader title="Projects" description="Create and manage projects. Members can be assigned to multiple projects." action={canCreateProject ? <Button onClick={() => setOpen(true)}>Create project</Button> : null} />
       {projects.length === 0 ? (
-        <EmptyState title="No projects yet" description="Create your first project to start tracking tasks." action={<Button onClick={() => setOpen(true)}>Create project</Button>} />
+        <EmptyState title="No projects yet" description={canCreateProject ? "Create your first project to start tracking tasks." : "No projects available for you yet."} action={canCreateProject ? <Button onClick={() => setOpen(true)}>Create project</Button> : null} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {projects.map((p) => (

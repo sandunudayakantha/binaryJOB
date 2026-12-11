@@ -128,9 +128,16 @@ export const updateTask = async (companyId, taskId, actorUserId, payload) => {
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
 };
 
-export const changeTaskState = async (companyId, taskId, actorUserId, { toStateId, note }) => {
+export const changeTaskState = async (companyId, taskId, actorUser, { toStateId, note }, { permissions = [], isOwner = false } = {}) => {
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+
+  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update') || permissions.includes('tasks:assign');
+  const isAssignee = (task.assignees || []).some((id) => String(id) === String(actorUser._id));
+  if (!isPrivileged && !isAssignee) {
+    throw new ApiError(403, 'You can only change status of tasks assigned to you', 'FORBIDDEN_TASK_STATE_CHANGE');
+  }
+
   const toState = await TaskState.findOne({ _id: toStateId, companyId });
   if (!toState) throw new ApiError(400, 'Invalid target state', 'INVALID_STATE');
 
@@ -142,7 +149,7 @@ export const changeTaskState = async (companyId, taskId, actorUserId, { toStateI
     companyId,
     projectId: task.projectId,
     taskId: task._id,
-    actorId: actorUserId,
+    actorId: actorUser._id,
     type: 'STATE_CHANGED',
     fromStateId,
     toStateId: toState._id,
@@ -152,11 +159,18 @@ export const changeTaskState = async (companyId, taskId, actorUserId, { toStateI
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
 };
 
-export const addNote = async (companyId, taskId, actorUserId, note) => {
+export const addNote = async (companyId, taskId, actorUser, note, { permissions = [], isOwner = false } = {}) => {
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+
+  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update') || permissions.includes('tasks:assign');
+  const isAssignee = (task.assignees || []).some((id) => String(id) === String(actorUser._id));
+  if (!isPrivileged && !isAssignee) {
+    throw new ApiError(403, 'You can only add notes to tasks assigned to you', 'FORBIDDEN_TASK_NOTE');
+  }
+
   const activity = await TaskActivity.create({
-    companyId, projectId: task.projectId, taskId: task._id, actorId: actorUserId, type: 'NOTE_ADDED', note,
+    companyId, projectId: task.projectId, taskId: task._id, actorId: actorUser._id, type: 'NOTE_ADDED', note,
   });
   return activity;
 };

@@ -37,11 +37,11 @@ export function Sidebar() {
           <>
             <div className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Company</div>
             <NavLink to={`/c/${activeCompanyId}`} end className={navItem}><LayoutDashboard size={18} /> Dashboard</NavLink>
-            {hasPermission(permissions, 'projects:read') && <NavLink to={`/c/${activeCompanyId}/projects`} className={navItem}><FolderKanban size={18} /> Projects</NavLink>}
-            {hasPermission(permissions, 'members:read') && <NavLink to={`/c/${activeCompanyId}/members`} className={navItem}><Users size={18} /> Members</NavLink>}
-            {hasPermission(permissions, 'roles:read') && <NavLink to={`/c/${activeCompanyId}/roles`} className={navItem}><Shield size={18} /> Roles</NavLink>}
-            {hasPermission(permissions, 'workflow:read') && <NavLink to={`/c/${activeCompanyId}/workflow`} className={navItem}><Workflow size={18} /> Workflow</NavLink>}
-            <NavLink to={`/c/${activeCompanyId}/my-tasks`} className={navItem}><CheckSquare size={18} /> My Tasks</NavLink>
+            {hasPermission(permissions, ['projects:read','projects:create','projects:update']) && <NavLink to={`/c/${activeCompanyId}/projects`} className={navItem}><FolderKanban size={18} /> Projects</NavLink>}
+            {hasPermission(permissions, ['members:read','members:invite','members:update']) && <NavLink to={`/c/${activeCompanyId}/members`} className={navItem}><Users size={18} /> Members</NavLink>}
+            {hasPermission(permissions, ['roles:read','roles:write']) && <NavLink to={`/c/${activeCompanyId}/roles`} className={navItem}><Shield size={18} /> Roles</NavLink>}
+            {hasPermission(permissions, ['workflow:read','workflow:write']) && <NavLink to={`/c/${activeCompanyId}/workflow`} className={navItem}><Workflow size={18} /> Workflow</NavLink>}
+            {hasPermission(permissions, ['tasks:read','tasks:change_state']) && <NavLink to={`/c/${activeCompanyId}/my-tasks`} className={navItem}><CheckSquare size={18} /> My Tasks</NavLink>}
           </>
         )}
 

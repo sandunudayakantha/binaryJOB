@@ -11,6 +11,8 @@ import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { hasPermission } from '../../utils/permissions.js';
 
 const PERMS = [
   'members:read','members:invite','members:update','members:remove',
@@ -22,14 +24,25 @@ const PERMS = [
 export function RolesPage() {
   const { companyId } = useParams();
   const qc = useQueryClient();
+  const { permissions } = useAuth();
+  const canWriteRoles = hasPermission(permissions, 'roles:write');
   const { data, isLoading } = useQuery({ queryKey: ['roles', companyId], queryFn: () => companyApi.listRoles(companyId) });
   const [open, setOpen] = useState(false);
+  const [editingRole, setEditingRole] = useState(null);
   const [form, setForm] = useState({ name: '', permissions: [] });
+
+  const resetForm = () => { setForm({ name: '', permissions: [] }); setEditingRole(null); };
 
   const createMut = useMutation({
     mutationFn: (payload) => companyApi.createRole(companyId, payload),
-    onSuccess: () => { toast.success('Role created'); qc.invalidateQueries({ queryKey: ['roles', companyId] }); setOpen(false); setForm({ name: '', permissions: [] }); },
+    onSuccess: () => { toast.success('Role created'); qc.invalidateQueries({ queryKey: ['roles', companyId] }); setOpen(false); resetForm(); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to create role'),
+  });
+
+  const updateMut = useMutation({
+    mutationFn: ({ roleId, payload }) => companyApi.updateRole(companyId, roleId, payload),
+    onSuccess: () => { toast.success('Role updated'); qc.invalidateQueries({ queryKey: ['roles', companyId] }); setOpen(false); resetForm(); },
+    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to update role'),
   });
 
   if (isLoading) return <LoadingScreen />;
@@ -37,9 +50,23 @@ export function RolesPage() {
 
   const togglePerm = (p) => setForm((f) => ({ ...f, permissions: f.permissions.includes(p) ? f.permissions.filter((x) => x !== p) : [...f.permissions, p] }));
 
+  const openCreate = () => { resetForm(); setOpen(true); };
+  const openEdit = (role) => {
+    setEditingRole(role);
+    setForm({ name: role.name || '', permissions: role.permissions || [] });
+    setOpen(true);
+  };
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    const payload = { name: form.name, permissions: form.permissions };
+    if (editingRole) updateMut.mutate({ roleId: editingRole._id, payload });
+    else createMut.mutate(payload);
+  };
+
   return (
     <div>
-      <PageHeader title="Roles" description="Define roles and permissions for company members." action={<Button onClick={() => setOpen(true)}>Create role</Button>} />
+      <PageHeader title="Roles" description="Define roles and permissions for company members." action={canWriteRoles ? <Button onClick={openCreate}>Create role</Button> : null} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {roles.map((role) => (
           <Card key={role._id} className="p-5">
@@ -48,19 +75,26 @@ export function RolesPage() {
                 <h3 className="font-semibold text-slate-900">{role.name}</h3>
                 <p className="text-xs text-slate-500 mt-1">{role.slug}</p>
               </div>
-              {role.isSystem && <Badge className="bg-slate-100 text-slate-700">System</Badge>}
+              <div className="flex items-center gap-2">
+                {role.isSystem && <Badge className="bg-slate-100 text-slate-700">System</Badge>}
+                {canWriteRoles && <Button variant="secondary" className="px-3 py-1.5" onClick={() => openEdit(role)}>Edit</Button>}
+              </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {(role.permissions || []).slice(0, 8).map((p) => <Badge key={p} className="bg-blue-50 text-blue-700">{p}</Badge>)}
               {(role.permissions || []).length > 8 && <Badge>+{role.permissions.length - 8} more</Badge>}
+              {!(role.permissions || []).length && <span className="text-sm text-slate-500">No permissions</span>}
             </div>
           </Card>
         ))}
       </div>
 
-      <Modal title="Create role" open={open} onClose={() => setOpen(false)} wide>
-        <form onSubmit={(e) => { e.preventDefault(); createMut.mutate(form); }} className="space-y-4">
-          <FormField label="Role name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></FormField>
+      <Modal title={editingRole ? 'Edit role access' : 'Create role'} open={open} onClose={() => { setOpen(false); resetForm(); }} wide>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <FormField label="Role name">
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required disabled={!!editingRole?.isSystem} />
+          </FormField>
+          {editingRole?.isSystem && <p className="text-xs text-slate-500 -mt-2">System role name is fixed, but you can change its permissions.</p>}
           <div>
             <div className="mb-2 text-sm font-medium text-slate-700">Permissions</div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -73,8 +107,8 @@ export function RolesPage() {
             </div>
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={createMut.isPending}>Create role</Button>
+            <Button variant="secondary" onClick={() => { setOpen(false); resetForm(); }}>Cancel</Button>
+            <Button type="submit" disabled={createMut.isPending || updateMut.isPending}>{editingRole ? 'Save changes' : 'Create role'}</Button>
           </div>
         </form>
       </Modal>

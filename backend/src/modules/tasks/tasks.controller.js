@@ -36,12 +36,18 @@ export const updateTask = asyncHandler(async (req, res) => {
 });
 
 export const changeTaskState = asyncHandler(async (req, res) => {
-  const data = await service.changeTaskState(req.company._id, req.params.taskId, req.user._id, req.body);
+  const data = await service.changeTaskState(req.company._id, req.params.taskId, req.user, req.body, {
+    permissions: req.permissions || [],
+    isOwner: !!req.membership?.isOwner,
+  });
   res.json(new ApiResponse({ message: 'Task state updated', data }));
 });
 
 export const addNote = asyncHandler(async (req, res) => {
-  const data = await service.addNote(req.company._id, req.params.taskId, req.user._id, req.body.note);
+  const data = await service.addNote(req.company._id, req.params.taskId, req.user, req.body.note, {
+    permissions: req.permissions || [],
+    isOwner: !!req.membership?.isOwner,
+  });
   res.status(201).json(new ApiResponse({ message: 'Note added', data }));
 });
 

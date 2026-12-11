@@ -22,7 +22,15 @@ export const createApp = () => {
 
   app.set('trust proxy', 1);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  app.use(cors({ origin: env.clientUrl, credentials: true }));
+  app.use(cors({
+    origin: (origin, cb) => {
+      // allow non-browser tools / same-origin
+      if (!origin) return cb(null, true);
+      if (env.clientUrls.includes(origin)) return cb(null, true);
+      return cb(new Error(`CORS blocked for origin: ${origin}`));
+    },
+    credentials: true,
+  }));
   app.use(morgan(isProd ? 'combined' : 'dev'));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));

@@ -18,5 +18,9 @@ export const updateMemberSchema = z.object({
     roleId: z.string().min(1).optional(),
     status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
     isOwner: z.boolean().optional(),
+    permissionOverrides: z.object({
+      grant: z.array(z.string()).optional(),
+      revoke: z.array(z.string()).optional(),
+    }).optional(),
   }).refine((b) => Object.keys(b).length > 0, 'At least one field is required'),
 });

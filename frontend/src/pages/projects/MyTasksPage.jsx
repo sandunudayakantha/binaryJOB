@@ -12,10 +12,14 @@ import { Select } from '../../components/atoms/Select.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
 import { EmptyState } from '../../components/molecules/EmptyState.jsx';
+import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { hasPermission } from '../../utils/permissions.js';
 
 export function MyTasksPage() {
   const { companyId } = useParams();
   const qc = useQueryClient();
+  const { permissions } = useAuth();
+  const canChangeState = hasPermission(permissions, 'tasks:change_state');
   const [plannedDate, setPlannedDate] = useState('');
   const tasksQ = useQuery({ queryKey: ['my-tasks', companyId, plannedDate], queryFn: () => tasksApi.myTasks(companyId, plannedDate ? { plannedDate } : {}) });
   const statesQ = useQuery({ queryKey: ['task-states', companyId], queryFn: () => companyApi.listStates(companyId) });
@@ -66,9 +70,10 @@ export function MyTasksPage() {
                     </div>
                     {task.description && <p className="mt-2 text-sm text-slate-600 line-clamp-2">{task.description}</p>}
                     <div className="mt-3">
-                      <Select value={task.stateId?._id || ''} onChange={(e) => changeStateMut.mutate({ taskId: task._id, toStateId: e.target.value })}>
+                      <Select value={task.stateId?._id || ''} disabled={!canChangeState} onChange={(e) => changeStateMut.mutate({ taskId: task._id, toStateId: e.target.value })}>
                         {states.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
                       </Select>
+                      {!canChangeState && <p className="mt-1 text-xs text-slate-500">You don't have permission to change task status.</p>}
                     </div>
                   </Card>
                 ))}

@@ -11,10 +11,14 @@ import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { hasPermission } from '../../utils/permissions.js';
 
 export function WorkflowPage() {
   const { companyId } = useParams();
   const qc = useQueryClient();
+  const { permissions } = useAuth();
+  const canWriteWorkflow = hasPermission(permissions, 'workflow:write');
   const { data, isLoading } = useQuery({ queryKey: ['task-states', companyId], queryFn: () => companyApi.listStates(companyId) });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', key: '', color: '#64748b', isDefault: false, isTerminal: false });
@@ -35,7 +39,7 @@ export function WorkflowPage() {
 
   return (
     <div>
-      <PageHeader title="Workflow / Task States" description="Define the task states used by projects in this company." action={<Button onClick={() => setOpen(true)}>Add state</Button>} />
+      <PageHeader title="Workflow / Task States" description="Define the task states used by projects in this company." action={canWriteWorkflow ? <Button onClick={() => setOpen(true)}>Add state</Button> : null} />
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
@@ -62,7 +66,7 @@ export function WorkflowPage() {
                     {s.isTerminal && <Badge className="bg-emerald-100 text-emerald-700">Terminal</Badge>}
                   </td>
                   <td className="px-5 py-3">
-                    <Button variant="ghost" className="px-3 py-1.5 text-red-600 hover:bg-red-50" onClick={() => deleteMut.mutate(s._id)}>Delete</Button>
+                    {canWriteWorkflow ? <Button variant="ghost" className="px-3 py-1.5 text-red-600 hover:bg-red-50" onClick={() => deleteMut.mutate(s._id)}>Delete</Button> : <span className="text-xs text-slate-500">View only</span>}
                   </td>
                 </tr>
               ))}

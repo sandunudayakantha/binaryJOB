@@ -99,6 +99,13 @@ export const updateMember = async (company, memberId, payload) => {
     member.isOwner = payload.isOwner;
   }
 
+  if (payload.permissionOverrides) {
+    member.permissionOverrides = {
+      grant: Array.from(new Set(payload.permissionOverrides.grant || [])),
+      revoke: Array.from(new Set(payload.permissionOverrides.revoke || [])),
+    };
+  }
+
   await member.save();
   return CompanyMember.findById(member._id).populate('userId', 'name email platformRole isActive').populate('roleId', 'name slug permissions isSystem');
 };
