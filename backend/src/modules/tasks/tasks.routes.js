@@ -22,5 +22,6 @@ router.patch('/tasks/:taskId', validate(updateTaskSchema), requireTaskAccess(), 
 router.patch('/tasks/:taskId/state', validate(changeStateSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_CHANGE_STATE), controller.changeTaskState);
 router.post('/tasks/:taskId/notes', validate(addNoteSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_COMMENT), controller.addNote);
 router.post('/tasks/:taskId/attachments', validate(taskParamSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_UPDATE), uploadImages.array('attachments', 5), controller.addAttachments);
+router.delete('/tasks/:taskId', validate(taskParamSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_UPDATE), controller.deleteTask);
 
 export default router;

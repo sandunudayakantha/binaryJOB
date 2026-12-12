@@ -64,3 +64,43 @@ export const reorderStates = async (companyId, orderedIds) => {
   await Promise.all(orderedIds.map((id, index) => TaskState.updateOne({ _id: id, companyId }, { $set: { order: index } })));
   return listStates(companyId);
 };
+
+const DEFAULT_TASK_STATES = [
+  { name: 'To Do', key: 'todo', color: '#64748b', isDefault: true, isTerminal: false },
+  { name: 'In Progress', key: 'in_progress', color: '#3b82f6', isDefault: false, isTerminal: false },
+  { name: 'In Review', key: 'in_review', color: '#f59e0b', isDefault: false, isTerminal: false },
+  { name: 'Done', key: 'done', color: '#10b981', isDefault: false, isTerminal: true },
+];
+
+export const seedDefaultStates = async (companyId) => {
+  const existing = await TaskState.find({ companyId }).select('key isDefault order');
+  const existingKeys = new Set(existing.map((s) => s.key));
+  const maxOrder = existing.reduce((m, s) => Math.max(m, Number.isFinite(s.order) ? s.order : -1), -1);
+  let order = maxOrder + 1;
+  let created = 0;
+
+  for (const def of DEFAULT_TASK_STATES) {
+    if (existingKeys.has(def.key)) continue;
+    await TaskState.create({
+      companyId,
+      name: def.name,
+      key: def.key,
+      color: def.color,
+      order: order++,
+      isDefault: false, // preserve existing default; handled below
+      isTerminal: def.isTerminal,
+    });
+    created += 1;
+  }
+
+  // Ensure there is exactly one default state. Prefer existing default, else prefer 'todo' if present, else first by order.
+  const all = await TaskState.find({ companyId }).sort({ order: 1, createdAt: 1 });
+  const currentDefault = all.find((s) => s.isDefault);
+  const preferred = currentDefault || all.find((s) => s.key === 'todo') || all[0];
+  if (preferred) {
+    await TaskState.updateMany({ companyId, _id: { $ne: preferred._id } }, { $set: { isDefault: false } });
+    if (!preferred.isDefault) { preferred.isDefault = true; await preferred.save(); }
+  }
+
+  return { created, states: await listStates(companyId) };
+};

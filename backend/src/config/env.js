@@ -23,6 +23,12 @@ export const env = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: process.env.CLOUDINARY_API_KEY || '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET || '',
+    folder: process.env.CLOUDINARY_FOLDER || 'binaryjob/tasks',
+  },
   seed: {
     superAdminName: process.env.SEED_SUPER_ADMIN_NAME || 'Super Admin',
     superAdminEmail: process.env.SEED_SUPER_ADMIN_EMAIL || 'superadmin@example.com',

@@ -8,6 +8,8 @@ const attachmentSchema = new mongoose.Schema(
     size: { type: Number, required: true },
     uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     uploadedAt: { type: Date, default: Date.now },
+    provider: { type: String, default: 'local' }, // 'cloudinary' | 'local'
+    publicId: { type: String, default: '' }, // Cloudinary public_id (for future delete/manage)
   },
   { _id: true }
 );

@@ -59,6 +59,14 @@ export const addAttachments = asyncHandler(async (req, res) => {
   res.json(new ApiResponse({ message: 'Attachments uploaded', data }));
 });
 
+export const deleteTask = asyncHandler(async (req, res) => {
+  const data = await service.deleteTask(req.company._id, req.params.taskId, req.user, {
+    permissions: req.permissions || [],
+    isOwner: !!req.membership?.isOwner,
+  });
+  res.json(new ApiResponse({ message: 'Task deleted', data }));
+});
+
 export const listMyTasks = asyncHandler(async (req, res) => {
   const data = await service.listMyTasks(req.company._id, req.user._id, req.query);
   res.json(new ApiResponse({ data }));

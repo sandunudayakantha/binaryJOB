@@ -15,4 +15,5 @@ export const companyApi = {
   updateState: (companyId, stateId, payload) => api.patch(`/companies/${companyId}/task-states/${stateId}`, payload).then((r) => r.data),
   deleteState: (companyId, stateId) => api.delete(`/companies/${companyId}/task-states/${stateId}`).then((r) => r.data),
   reorderStates: (companyId, orderedIds) => api.patch(`/companies/${companyId}/task-states/reorder`, { orderedIds }).then((r) => r.data),
+  seedDefaultStates: (companyId) => api.post(`/companies/${companyId}/task-states/seed-defaults`).then((r) => r.data),
 };

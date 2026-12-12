@@ -25,5 +25,6 @@ export const tasksApi = {
     files.forEach((f) => form.append('attachments', f));
     return api.post(`/companies/${companyId}/tasks/${taskId}/attachments`, form, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
   },
+  remove: (companyId, taskId) => api.delete(`/companies/${companyId}/tasks/${taskId}`).then((r) => r.data),
   myTasks: (companyId, params) => api.get(`/companies/${companyId}/tasks/my`, { params }).then((r) => r.data),
 };

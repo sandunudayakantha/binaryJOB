@@ -4,6 +4,7 @@ import { TaskState } from '../../models/TaskState.js';
 import { TaskActivity } from '../../models/TaskActivity.js';
 import { ProjectMember } from '../../models/ProjectMember.js';
 import { Project } from '../../models/Project.js';
+import { uploadTaskImages } from '../../utils/cloudinaryUpload.js';
 
 const ensureProjectInCompany = async (companyId, projectId) => {
   const project = await Project.findOne({ _id: projectId, companyId });
@@ -34,13 +35,16 @@ export const createTask = async (companyId, projectId, actorUserId, payload, fil
   const assignees = payload.assignees || [];
   await ensureAssigneesAreProjectMembers(companyId, projectId, assignees);
 
-  const attachments = (files || []).map((f) => ({
-    url: `/uploads/${f.filename}`,
-    filename: f.originalname,
-    mimeType: f.mimetype,
+  const uploaded = await uploadTaskImages(files || [], { companyId, projectId });
+  const attachments = uploaded.map((f) => ({
+    url: f.url,
+    filename: f.filename,
+    mimeType: f.mimeType,
     size: f.size,
     uploadedBy: actorUserId,
     uploadedAt: new Date(),
+    provider: f.provider,
+    publicId: f.publicId,
   }));
 
   const task = await Task.create({
@@ -183,13 +187,16 @@ export const addNote = async (companyId, taskId, actorUser, note, { permissions 
 export const addAttachments = async (companyId, taskId, actorUserId, files = []) => {
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
-  const attachments = (files || []).map((f) => ({
-    url: `/uploads/${f.filename}`,
-    filename: f.originalname,
-    mimeType: f.mimetype,
+  const uploaded = await uploadTaskImages(files || [], { companyId, projectId: task.projectId, taskId: task._id });
+  const attachments = uploaded.map((f) => ({
+    url: f.url,
+    filename: f.filename,
+    mimeType: f.mimeType,
     size: f.size,
     uploadedBy: actorUserId,
     uploadedAt: new Date(),
+    provider: f.provider,
+    publicId: f.publicId,
   }));
   task.attachments.push(...attachments);
   await task.save();
@@ -200,6 +207,20 @@ export const addAttachments = async (companyId, taskId, actorUserId, files = [])
     });
   }
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
+};
+
+export const deleteTask = async (companyId, taskId, actorUser, { permissions = [], isOwner = false } = {}) => {
+  const task = await Task.findOne({ _id: taskId, companyId });
+  if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+
+  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update');
+  if (!isPrivileged) {
+    throw new ApiError(403, 'You do not have permission to delete this task', 'FORBIDDEN_TASK_DELETE');
+  }
+
+  await TaskActivity.deleteMany({ companyId, taskId: task._id });
+  await task.deleteOne();
+  return { deleted: true, taskId: String(taskId) };
 };
 
 export const listMyTasks = async (companyId, userId, query = {}) => {

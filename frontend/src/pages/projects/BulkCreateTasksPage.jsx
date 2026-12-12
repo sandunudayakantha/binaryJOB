@@ -88,7 +88,6 @@ export function BulkCreateTasksPage() {
       <PageHeader
         title={project ? `Bulk create tasks · ${project.name}` : 'Bulk create tasks'}
         description="Add multiple tasks at once. Only rows with a title will be created."
-        action={<Button variant="secondary" onClick={addRow}><Plus size={16} /> Add row</Button>}
       />
 
       {!canCreateTask ? (

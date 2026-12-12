@@ -10,6 +10,7 @@ import { Button } from '../../components/atoms/Button.jsx';
 import { Card } from '../../components/atoms/Card.jsx';
 import { Badge } from '../../components/atoms/Badge.jsx';
 import { Modal } from '../../components/organisms/Modal.jsx';
+import { ImageEditorModal } from '../../components/organisms/ImageEditorModal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
 import { DatePicker } from '../../components/atoms/DatePicker.jsx';
@@ -19,7 +20,7 @@ import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
 import { EmptyState } from '../../components/molecules/EmptyState.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
-import { Paperclip, UserPlus, ImagePlus, GripVertical } from 'lucide-react';
+import { Paperclip, UserPlus, ImagePlus, GripVertical, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export function ProjectDetailPage() {
   const { companyId, projectId } = useParams();
@@ -46,6 +47,11 @@ export function ProjectDetailPage() {
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [dragTaskId, setDragTaskId] = useState(null);
   const [dragOverStateId, setDragOverStateId] = useState(null);
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState(null);
+  const [attachmentPreview, setAttachmentPreview] = useState(null); // { task, index, side, top, left, pinned }
+  const [assigneePreview, setAssigneePreview] = useState(null); // { task, side, top, left, pinned }
+  const [imageEditor, setImageEditor] = useState({ open: false, files: [], target: null }); // target: { type: 'task', taskId } | { type: 'form' }
+  const [fileDragOverTaskId, setFileDragOverTaskId] = useState(null);
 
   const projectQ = useQuery({ queryKey: ['project', companyId, projectId], queryFn: () => projectsApi.get(companyId, projectId) });
   const tasksQ = useQuery({ queryKey: ['tasks', companyId, projectId, filters], queryFn: () => tasksApi.list(companyId, projectId, { ...filters, plannedDate: filters.plannedDate || undefined, search: filters.search || undefined }) });
@@ -53,6 +59,7 @@ export function ProjectDetailPage() {
   const projectMembersQ = useQuery({ queryKey: ['project-members', companyId, projectId], queryFn: () => projectsApi.listMembers(companyId, projectId) });
   const companyMembersQ = useQuery({ queryKey: ['members', companyId], queryFn: () => companyApi.listMembers(companyId) });
   const taskDetailQ = useQuery({ queryKey: ['task', companyId, selectedTask?._id], queryFn: () => tasksApi.get(companyId, selectedTask._id), enabled: !!selectedTask?._id });
+  const projectsQ = useQuery({ queryKey: ['projects', companyId], queryFn: () => projectsApi.list(companyId) });
 
   const createMut = useMutation({
     mutationFn: (payload) => tasksApi.create(companyId, projectId, payload),
@@ -185,12 +192,25 @@ export function ProjectDetailPage() {
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to upload attachments'),
   });
 
+  const deleteTaskMut = useMutation({
+    mutationFn: (taskId) => tasksApi.remove(companyId, taskId),
+    onSuccess: (_res, taskId) => {
+      toast.success('Task deleted');
+      if (selectedTask?._id && String(selectedTask._id) === String(taskId)) setSelectedTask(null);
+      setConfirmDeleteTask(null);
+      qc.invalidateQueries({ queryKey: ['tasks', companyId, projectId] });
+      qc.invalidateQueries({ queryKey: ['projects', companyId] });
+    },
+    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to delete task'),
+  });
+
   const project = projectQ.data?.data;
   const tasks = tasksQ.data?.data || [];
   const states = statesQ.data?.data || [];
   const projectMembers = projectMembersQ.data?.data || [];
   const companyMembers = companyMembersQ.data?.data || [];
   const taskDetail = taskDetailQ.data?.data;
+  const allProjects = projectsQ.data?.data || [];
 
   const grouped = useMemo(() => {
     const map = new Map();
@@ -246,7 +266,21 @@ export function ProjectDetailPage() {
       <PageHeader
         title={project ? `${project.key} · ${project.name}` : 'Project'}
         description={project?.description || 'Manage tasks, assignees, and day-wise planning.'}
-        action={<div className="flex flex-wrap gap-2">
+        action={<div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-[210px] sm:min-w-[260px]">
+            <Select
+              value={projectId || ''}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                if (nextId && nextId !== projectId) navigate(`/c/${companyId}/projects/${nextId}`);
+              }}
+            >
+              {allProjects.length === 0 && <option value={projectId || ''}>{project ? `${project.key} · ${project.name}` : 'Current project'}</option>}
+              {allProjects.map((p) => (
+                <option key={p._id} value={p._id}>{p.key ? `${p.key} · ${p.name}` : p.name}</option>
+              ))}
+            </Select>
+          </div>
           {canManageProjectMembers && <Button variant="secondary" onClick={() => {
             setProjectForm({
               name: project?.name || '',
@@ -260,7 +294,6 @@ export function ProjectDetailPage() {
           }}>Edit project</Button>}
           {canManageProjectMembers && <Button variant="secondary" onClick={() => setMemberOpen(true)}>Add project member</Button>}
           {canCreateTask && <Button variant="secondary" onClick={() => navigate(`/c/${companyId}/projects/${projectId}/bulk-create`)}>Bulk create tasks</Button>}
-          {canCreateTask && <Button onClick={() => setOpen(true)}>Create task</Button>}
           {canDeleteProject && <Button variant="danger" onClick={() => { setDeleteConfirmText(''); setDeleteProjectOpen(true); }}>Delete project</Button>}
         </div>}
       />
@@ -295,21 +328,47 @@ export function ProjectDetailPage() {
             return (
               <div
                 key={state._id}
-                onDragOver={(e) => { e.preventDefault(); setDragOverStateId(state._id); }}
+                onDragOver={(e) => {
+                  const isFile = Array.from(e.dataTransfer?.types || []).includes('Files');
+                  if (isFile && !dragTaskId) return; // let card handle file drops
+                  e.preventDefault();
+                  setDragOverStateId(state._id);
+                }}
                 onDragLeave={() => { if (String(dragOverStateId) === String(state._id)) setDragOverStateId(null); }}
-                onDrop={(e) => { e.preventDefault(); handleDropOnState(state._id); }}
-                className={`sticky top-0 z-10 rounded-2xl border backdrop-blur-md p-3 min-h-[220px] transition-all duration-200 ${isOver ? 'bg-blue-100/40 border-blue-300/70 shadow-[0_10px_30px_rgba(59,130,246,0.12)] scale-[1.01]' : 'bg-white/20 border-white/50'}`}
+                onDrop={(e) => {
+                  const isFile = Array.from(e.dataTransfer?.types || []).includes('Files');
+                  if (isFile && !dragTaskId) return; // file drop handled by task card
+                  e.preventDefault();
+                  handleDropOnState(state._id);
+                }}
+                className={`rounded-2xl border backdrop-blur-md p-3 min-h-[220px] transition-all duration-200 ${isOver && dragTaskId ? 'bg-blue-100/40 border-blue-300/70 shadow-[0_10px_30px_rgba(59,130,246,0.12)] scale-[1.01]' : 'bg-white/20 border-white/50'}`}
               >
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: state.color || '#64748b' }} />
-                    <h3 className="text-sm font-semibold text-slate-800">{state.name}</h3>
+                <div className="sticky top-3 z-10 -mx-1 mb-3 flex items-center justify-between rounded-xl border border-white/50 bg-white/55 px-3 py-2 shadow-[0_6px_16px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: state.color || '#64748b' }} />
+                    <h3 className="text-sm font-semibold text-slate-800 truncate">{state.name}</h3>
+                    <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-medium text-slate-600 border border-white/60">{list.length}</span>
                   </div>
-                  <span className="text-xs text-slate-500">{list.length}</span>
+                  {canCreateTask && (
+                    <button
+                      type="button"
+                      title={`Create task in ${state.name}`}
+                      aria-label={`Create task in ${state.name}`}
+                      onClick={() => {
+                        setEditingTaskId(null);
+                        setForm({ title: '', description: '', priority: 'MEDIUM', stateId: state._id, assignees: [], plannedDate: '', dueDate: '', attachments: [] });
+                        setOpen(true);
+                      }}
+                      className="ml-2 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/70 bg-white/70 text-slate-600 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition"
+                    >
+                      <span className="text-base leading-none">+</span>
+                    </button>
+                  )}
                 </div>
                 <div className="space-y-3">
                   {list.map((task) => {
                     const isDragging = String(dragTaskId) === String(task._id);
+                    const isFileOver = String(fileDragOverTaskId) === String(task._id);
                     const canMove = canDragTask(task);
                     return (
                       <div
@@ -317,25 +376,88 @@ export function ProjectDetailPage() {
                         draggable={canMove}
                         onDragStart={() => { setDragTaskId(task._id); }}
                         onDragEnd={() => { setDragTaskId(null); setDragOverStateId(null); }}
-                        className={`group rounded-3xl border border-white/80 bg-white/35 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(59,130,246,0.12)] ${isDragging ? 'opacity-40 scale-[0.98] shadow-none' : ''} ${canMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                        onDragEnter={(e) => {
+                          const isFile = Array.from(e.dataTransfer?.types || []).includes('Files');
+                          if (!isFile || dragTaskId) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setFileDragOverTaskId(task._id);
+                        }}
+                        onDragOver={(e) => {
+                          const isFile = Array.from(e.dataTransfer?.types || []).includes('Files');
+                          if (!isFile || dragTaskId) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          e.dataTransfer.dropEffect = 'copy';
+                          if (String(fileDragOverTaskId) !== String(task._id)) setFileDragOverTaskId(task._id);
+                        }}
+                        onDragLeave={(e) => {
+                          if (String(fileDragOverTaskId) !== String(task._id)) return;
+                          if (e.currentTarget.contains(e.relatedTarget)) return;
+                          setFileDragOverTaskId(null);
+                        }}
+                        onDrop={(e) => {
+                          const isFile = Array.from(e.dataTransfer?.types || []).includes('Files');
+                          if (!isFile || dragTaskId) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setFileDragOverTaskId(null);
+                          if (!canUpdateTask) {
+                            toast.error('You do not have permission to attach images to tasks');
+                            return;
+                          }
+                          const files = Array.from(e.dataTransfer?.files || []).filter((f) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(f.type));
+                          if (!files.length) {
+                            toast.error('Drop image files (JPG, PNG, WEBP, GIF)');
+                            return;
+                          }
+                          setImageEditor({ open: true, files, target: { type: 'task', taskId: task._id, taskTitle: task.title } });
+                        }}
+                        className={`group relative rounded-3xl border bg-white/35 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(59,130,246,0.12)] ${isDragging ? 'opacity-40 scale-[0.98] shadow-none' : ''} ${isFileOver ? 'border-blue-400/90 ring-2 ring-blue-300/60 bg-blue-50/45 shadow-[0_16px_36px_rgba(59,130,246,0.18)] scale-[1.01]' : 'border-white/80'} ${canMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                         onClick={() => setSelectedTask(task)}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              {canMove && <GripVertical size={14} className="text-slate-400 opacity-0 group-hover:opacity-100 transition" />}
-                              <h4 className="font-medium text-slate-900 truncate">{task.title}</h4>
+                            <div className="flex items-start gap-2">
+                              {canMove && <GripVertical size={14} className="mt-0.5 shrink-0 text-slate-400 opacity-0 group-hover:opacity-100 transition" />}
+                              <h4 className="font-medium text-slate-900 whitespace-normal break-words leading-snug">{task.title}</h4>
                             </div>
                           </div>
                           <Badge className={task.priority === 'URGENT' ? 'bg-red-100 text-red-700 border-red-200' : task.priority === 'HIGH' ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-700 border-slate-300'}>{task.priority}</Badge>
                         </div>
 
-                        {task.description && <p className="mt-2 text-sm text-slate-600 line-clamp-2">{task.description}</p>}
+                        {task.description && <p className="mt-2 text-sm text-slate-600 whitespace-pre-wrap break-words">{task.description}</p>}
+
+                        {isFileOver && (
+                          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-3xl border-2 border-dashed border-blue-400/80 bg-blue-100/35 backdrop-blur-[1px]">
+                            <div className="rounded-2xl border border-white/80 bg-white/80 px-4 py-2 text-sm font-semibold text-blue-700 shadow-sm">
+                              Drop image to attach
+                            </div>
+                          </div>
+                        )}
 
                         <div className="mt-3 flex items-center justify-between gap-2">
-                          <div className="flex -space-x-2">
+                          <div
+                            className={`relative flex -space-x-2 ${task.assignees?.length ? 'cursor-pointer' : ''}`}
+                            onMouseEnter={(e) => {
+                              if (!task.assignees?.length) return;
+                              const r = e.currentTarget.getBoundingClientRect();
+                              const spaceRight = window.innerWidth - r.right;
+                              const side = spaceRight < 320 ? 'left' : 'right';
+                              setAssigneePreview((prev) => (prev?.pinned ? prev : { task, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: false }));
+                            }}
+                            onMouseLeave={() => setAssigneePreview((prev) => (prev?.pinned ? prev : null))}
+                            onClick={(e) => {
+                              if (!task.assignees?.length) return;
+                              e.stopPropagation();
+                              const r = e.currentTarget.getBoundingClientRect();
+                              const spaceRight = window.innerWidth - r.right;
+                              const side = spaceRight < 320 ? 'left' : 'right';
+                              setAssigneePreview((prev) => (prev?.task?._id === task._id && prev?.pinned ? null : { task, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: true }));
+                            }}
+                          >
                             {(task.assignees || []).slice(0, 3).map((u) => (
-                              <div key={u._id} title={u.name} className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-blue-100 text-[10px] font-semibold text-blue-700 shadow-sm">
+                              <div key={u._id} className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-blue-100 text-[10px] font-semibold text-blue-700 shadow-sm">
                                 {(u.name || 'U').split(' ').filter(Boolean).slice(0,2).map((p)=>p[0]).join('').toUpperCase()}
                               </div>
                             ))}
@@ -344,7 +466,29 @@ export function ProjectDetailPage() {
                           </div>
                           <div className="flex flex-wrap gap-2 text-xs text-slate-500 justify-end">
                             {task.plannedDate && <span>{new Date(task.plannedDate).toLocaleDateString()}</span>}
-                            {task.attachments?.length ? <span className="inline-flex items-center gap-1"><Paperclip size={12} />{task.attachments.length}</span> : null}
+                            {task.attachments?.length ? (
+                              <button
+                                type="button"
+                                className="inline-flex items-center gap-1 rounded-full border border-white/70 bg-white/60 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-white/90 hover:text-blue-700 transition"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const r = e.currentTarget.getBoundingClientRect();
+                                  const spaceRight = window.innerWidth - r.right;
+                                  const side = spaceRight < 360 ? 'left' : 'right';
+                                  setAttachmentPreview((prev) => (prev?.task?._id === task._id && prev?.pinned ? null : { task, index: 0, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: true }));
+                                }}
+                                onMouseEnter={(e) => {
+                                  const r = e.currentTarget.getBoundingClientRect();
+                                  const spaceRight = window.innerWidth - r.right;
+                                  const side = spaceRight < 360 ? 'left' : 'right';
+                                  setAttachmentPreview((prev) => (prev?.pinned ? prev : { task, index: 0, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: false }));
+                                }}
+                                onMouseLeave={() => setAttachmentPreview((prev) => (prev?.pinned ? prev : null))}
+                                title="View attachments"
+                              >
+                                <Paperclip size={12} />{task.attachments.length}
+                              </button>
+                            ) : null}
                           </div>
                         </div>
 
@@ -371,11 +515,22 @@ export function ProjectDetailPage() {
                                 className="hidden"
                                 onChange={(e) => {
                                   const files = Array.from(e.target.files || []);
-                                  if (files.length) addAttachmentsMut.mutate({ taskId: task._id, files });
                                   e.target.value = '';
+                                  if (files.length) setImageEditor({ open: true, files, target: { type: 'task', taskId: task._id } });
                                 }}
                               />
                             </label>
+                          )}
+                          {canUpdateTask && (
+                            <button
+                              type="button"
+                              title="Delete task"
+                              aria-label="Delete task"
+                              onClick={(e) => { e.stopPropagation(); setConfirmDeleteTask(task); }}
+                              className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full border border-red-200/80 bg-red-50/70 text-red-600 hover:bg-red-100/80"
+                            >
+                              <Trash2 size={14} />
+                            </button>
                           )}
                         </div>
                       </div>
@@ -390,7 +545,7 @@ export function ProjectDetailPage() {
       )}
 
       <Modal title={editingTaskId ? 'Edit task' : 'Create task'} open={open} onClose={() => { setOpen(false); setEditingTaskId(null); }} wide>
-        <form onSubmit={(e) => { e.preventDefault(); const payload = { ...form }; if (!canAssignTasks) delete payload.assignees; if (editingTaskId) { updateTaskMut.mutate({ taskId: editingTaskId, payload }); if (form.attachments?.length) addAttachmentsMut.mutate({ taskId: editingTaskId, files: form.attachments }); } else { createMut.mutate(payload); } }} className="space-y-4">
+        <form onSubmit={async (e) => { e.preventDefault(); const payload = { ...form }; if (!canAssignTasks) delete payload.assignees; if (editingTaskId) { try { if (form.attachments?.length) { await addAttachmentsMut.mutateAsync({ taskId: editingTaskId, files: form.attachments }); } await updateTaskMut.mutateAsync({ taskId: editingTaskId, payload }); } catch { /* handled */ } } else { createMut.mutate(payload); } }} className="space-y-4">
           <FormField label="Title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></FormField>
           <FormField label="Description"><Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></FormField>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -441,7 +596,26 @@ export function ProjectDetailPage() {
             </div>
           )}
           <FormField label="Attachments (images)">
-            <Input type="file" accept="image/*" multiple onChange={(e) => setForm({ ...form, attachments: Array.from(e.target.files || []) })} />
+            <Input
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) => {
+                const files = Array.from(e.target.files || []);
+                e.target.value = '';
+                if (files.length) setImageEditor({ open: true, files, target: { type: 'form' } });
+              }}
+            />
+            {form.attachments?.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {form.attachments.map((f, i) => (
+                  <div key={`${f.name}-${i}`} className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/60 px-3 py-1 text-xs text-slate-700">
+                    <span className="max-w-[180px] truncate">{f.name}</span>
+                    <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setForm((prev) => ({ ...prev, attachments: prev.attachments.filter((_, idx) => idx !== i) }))}>×</button>
+                  </div>
+                ))}
+              </div>
+            )}
           </FormField>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => { setOpen(false); setEditingTaskId(null); }}>Cancel</Button>
@@ -666,6 +840,185 @@ export function ProjectDetailPage() {
           </div>
         )}
       </Modal>
+
+      <Modal title="Delete task" open={!!confirmDeleteTask} onClose={() => { if (!deleteTaskMut.isPending) setConfirmDeleteTask(null); }}>
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-red-200 bg-red-50/70 p-4 text-sm text-red-800">
+            <p className="font-medium">Delete this task?</p>
+            <p className="mt-1">
+              {confirmDeleteTask ? <>This will permanently delete <b>{confirmDeleteTask.title}</b> and its activity/notes.</> : 'This action cannot be undone.'}
+            </p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmDeleteTask(null)} disabled={deleteTaskMut.isPending}>Cancel</Button>
+            <Button variant="danger" disabled={deleteTaskMut.isPending} onClick={() => confirmDeleteTask && deleteTaskMut.mutate(confirmDeleteTask._id)}>
+              {deleteTaskMut.isPending ? 'Deleting...' : 'Delete task'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <ImageEditorModal
+        open={imageEditor.open}
+        files={imageEditor.files}
+        title={imageEditor.target?.type === 'task' && imageEditor.target?.taskTitle ? `Edit image before attaching to "${imageEditor.target.taskTitle}"` : 'Edit image before upload'}
+        onClose={() => setImageEditor({ open: false, files: [], target: null })}
+        onConfirm={async (editedFiles) => {
+          const target = imageEditor.target;
+          if (!editedFiles?.length || !target) {
+            setImageEditor({ open: false, files: [], target: null });
+            return;
+          }
+          if (target.type === 'task' && target.taskId) {
+            try {
+              await addAttachmentsMut.mutateAsync({ taskId: target.taskId, files: editedFiles });
+              setImageEditor({ open: false, files: [], target: null });
+            } catch {
+              // keep editor open so user can retry
+            }
+          } else if (target.type === 'form') {
+            setForm((prev) => ({ ...prev, attachments: [...(prev.attachments || []), ...editedFiles] }));
+            setImageEditor({ open: false, files: [], target: null });
+          } else {
+            setImageEditor({ open: false, files: [], target: null });
+          }
+        }}
+      />
+
+      {assigneePreview && (() => {
+        const t = assigneePreview.task;
+        const names = (t?.assignees || []);
+        if (!names.length) return null;
+        const side = assigneePreview.side === 'left' ? 'left' : 'right';
+        const panelW = 280;
+        const margin = 12;
+        const top = Math.min(Math.max(90, (assigneePreview.top || 200) - 20), (typeof window !== 'undefined' ? window.innerHeight : 800) - 200);
+        let left = side === 'right' ? (assigneePreview.left || 0) + 18 : (assigneePreview.left || 0) - panelW - 18;
+        left = Math.min(Math.max(margin, left), (typeof window !== 'undefined' ? window.innerWidth : 1200) - panelW - margin);
+        return (
+          <div className="fixed inset-0 z-[60]" style={{ pointerEvents: 'none' }}>
+            {assigneePreview.pinned && (
+              <div className="absolute inset-0" style={{ pointerEvents: 'auto', background: 'transparent' }} onClick={() => setAssigneePreview(null)} />
+            )}
+            <div
+              className="absolute"
+              style={{ top, left, width: panelW, pointerEvents: 'auto' }}
+              onMouseEnter={() => setAssigneePreview((p) => p ? { ...p } : p)}
+              onMouseLeave={() => setAssigneePreview((p) => (p?.pinned ? p : null))}
+            >
+              <div className={`relative rounded-2xl border border-white/70 bg-white/80 shadow-[0_20px_50px_rgba(15,23,42,0.18)] backdrop-blur-2xl p-3 origin-top ${side === 'right' ? 'animate-[previewInRight_.18s_ease-out]' : 'animate-[previewInLeft_.18s_ease-out]'}`}>
+                <div className={`absolute top-5 ${side === 'right' ? '-left-2' : '-right-2'} h-4 w-4 rotate-45 border border-white/70 bg-white/80 ${side === 'right' ? 'border-r-0 border-t-0' : 'border-l-0 border-b-0'}`} />
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-800 truncate">Assigned members</div>
+                    <div className="text-[11px] text-slate-500 truncate">{t?.title || 'Task'} · {names.length} member{names.length === 1 ? '' : 's'}</div>
+                  </div>
+                  <button type="button" className="rounded-lg p-1 text-slate-500 hover:bg-white/70" onClick={() => setAssigneePreview(null)}>
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="space-y-1.5 max-h-[240px] overflow-auto pr-1">
+                  {names.map((u) => (
+                    <div key={u._id} className="flex items-center gap-2 rounded-xl border border-white/70 bg-white/55 px-2.5 py-1.5">
+                      <div className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-semibold text-blue-700">
+                        {(u.name || 'U').split(' ').filter(Boolean).slice(0,2).map((p)=>p[0]).join('').toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs text-slate-700 truncate">{u.name || 'User'}</div>
+                        {u.email && <div className="text-[10px] text-slate-400 truncate">{u.email}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-2 text-[10px] text-slate-400">{assigneePreview.pinned ? 'Click outside to close' : 'Hover preview · click to pin'}</div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {attachmentPreview && (() => {
+        const atts = attachmentPreview.task?.attachments || [];
+        const idx = Math.min(attachmentPreview.index || 0, Math.max(0, atts.length - 1));
+        const att = atts[idx];
+        if (!att) return null;
+        const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
+        const src = att.url?.startsWith('http') ? att.url : `${base}${att.url}`;
+        const side = attachmentPreview.side === 'left' ? 'left' : 'right';
+        const panelW = 340;
+        const margin = 12;
+        const top = Math.min(Math.max(90, (attachmentPreview.top || 200) - 40), window.innerHeight - 220);
+        let left = side === 'right' ? (attachmentPreview.left || 0) + 18 : (attachmentPreview.left || 0) - panelW - 18;
+        left = Math.min(Math.max(margin, left), window.innerWidth - panelW - margin);
+
+        return (
+          <div className="fixed inset-0 z-[60]" style={{ pointerEvents: 'none' }}>
+            {attachmentPreview.pinned && (
+              <div
+                className="absolute inset-0"
+                style={{ pointerEvents: 'auto', background: 'transparent' }}
+                onClick={() => setAttachmentPreview(null)}
+              />
+            )}
+            <div
+              className="absolute"
+              style={{ top, left, width: panelW, pointerEvents: 'auto' }}
+              onMouseEnter={() => setAttachmentPreview((p) => p ? { ...p } : p)}
+              onMouseLeave={() => setAttachmentPreview((p) => (p?.pinned ? p : null))}
+            >
+              <div className={`relative rounded-2xl border border-white/70 bg-white/80 shadow-[0_20px_50px_rgba(15,23,42,0.18)] backdrop-blur-2xl p-3 origin-top ${side === 'right' ? 'animate-[previewInRight_.18s_ease-out]' : 'animate-[previewInLeft_.18s_ease-out]'}`}>
+                <div className={`absolute top-6 ${side === 'right' ? '-left-2' : '-right-2'} h-4 w-4 rotate-45 border border-white/70 bg-white/80 ${side === 'right' ? 'border-r-0 border-t-0' : 'border-l-0 border-b-0'}`} />
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-800 truncate">{attachmentPreview.task?.title || 'Task attachments'}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{att.filename || 'Attachment'}{atts.length > 1 ? ` · ${idx + 1}/${atts.length}` : ''}</div>
+                  </div>
+                  <button type="button" className="rounded-lg p-1 text-slate-500 hover:bg-white/70" onClick={() => setAttachmentPreview(null)}>
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-white/70 bg-slate-50/60">
+                  <img
+                    src={src}
+                    alt={att.filename || 'attachment'}
+                    className="max-h-[320px] w-full object-contain bg-slate-100/60"
+                    draggable={false}
+                  />
+                </div>
+
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {atts.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/70 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40"
+                          onClick={() => setAttachmentPreview((p) => p ? { ...p, index: (idx - 1 + atts.length) % atts.length, pinned: true } : p)}
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/70 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40"
+                          onClick={() => setAttachmentPreview((p) => p ? { ...p, index: (idx + 1) % atts.length, pinned: true } : p)}
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-400">{attachmentPreview.pinned ? 'Click outside to close' : 'Hover preview · click icon to pin'}</span>
+                </div>
+              </div>
+            </div>
+            <style>{`
+              @keyframes previewInRight { from { opacity: 0; transform: translateX(-8px) scale(.96); } to { opacity: 1; transform: translateX(0) scale(1); } }
+              @keyframes previewInLeft { from { opacity: 0; transform: translateX(8px) scale(.96); } to { opacity: 1; transform: translateX(0) scale(1); } }
+            `}</style>
+          </div>
+        );
+      })()}
     </div>
   );
 }
