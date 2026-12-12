@@ -105,9 +105,14 @@ export const getTask = async (companyId, taskId) => {
   return { task, activity };
 };
 
-export const updateTask = async (companyId, taskId, actorUserId, payload) => {
+export const updateTask = async (companyId, taskId, actorUser, payload, { permissions = [], isOwner = false } = {}) => {
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
+
+  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update') || permissions.includes('tasks:assign');
+  if (!isPrivileged) {
+    throw new ApiError(403, 'You do not have permission to update this task', 'FORBIDDEN_TASK_UPDATE');
+  }
 
   if (payload.assignees) {
     await ensureAssigneesAreProjectMembers(companyId, task.projectId, payload.assignees);
@@ -122,7 +127,7 @@ export const updateTask = async (companyId, taskId, actorUserId, payload) => {
   await task.save();
 
   await TaskActivity.create({
-    companyId, projectId: task.projectId, taskId: task._id, actorId: actorUserId, type: 'UPDATED', note: 'Task updated',
+    companyId, projectId: task.projectId, taskId: task._id, actorId: actorUser._id, type: 'UPDATED', note: 'Task updated',
   });
 
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');

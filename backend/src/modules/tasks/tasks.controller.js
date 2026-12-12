@@ -31,7 +31,10 @@ export const getTask = asyncHandler(async (req, res) => {
 });
 
 export const updateTask = asyncHandler(async (req, res) => {
-  const data = await service.updateTask(req.company._id, req.params.taskId, req.user._id, req.body);
+  const data = await service.updateTask(req.company._id, req.params.taskId, req.user, req.body, {
+    permissions: req.permissions || [],
+    isOwner: !!req.membership?.isOwner,
+  });
   res.json(new ApiResponse({ message: 'Task updated', data }));
 });
 

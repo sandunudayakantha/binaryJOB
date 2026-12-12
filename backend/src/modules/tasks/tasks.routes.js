@@ -18,7 +18,7 @@ router.post('/projects/:projectId/tasks', requireProjectAccess(), requirePermiss
 router.get('/projects/:projectId/tasks', validate(listTasksSchema), requireProjectAccess(), requirePermission(PERMISSIONS.TASKS_READ), controller.listTasks);
 
 router.get('/tasks/:taskId', validate(taskParamSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_READ), controller.getTask);
-router.patch('/tasks/:taskId', validate(updateTaskSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_UPDATE), controller.updateTask);
+router.patch('/tasks/:taskId', validate(updateTaskSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_UPDATE, PERMISSIONS.TASKS_ASSIGN), controller.updateTask);
 router.patch('/tasks/:taskId/state', validate(changeStateSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_CHANGE_STATE), controller.changeTaskState);
 router.post('/tasks/:taskId/notes', validate(addNoteSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_COMMENT), controller.addNote);
 router.post('/tasks/:taskId/attachments', validate(taskParamSchema), requireTaskAccess(), requirePermission(PERMISSIONS.TASKS_UPDATE), uploadImages.array('attachments', 5), controller.addAttachments);

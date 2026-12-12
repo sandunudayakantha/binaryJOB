@@ -13,6 +13,7 @@ import { RolesPage } from '../pages/company/RolesPage.jsx';
 import { WorkflowPage } from '../pages/company/WorkflowPage.jsx';
 import { ProjectsPage } from '../pages/company/ProjectsPage.jsx';
 import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage.jsx';
+import { BulkCreateTasksPage } from '../pages/projects/BulkCreateTasksPage.jsx';
 import { MyTasksPage } from '../pages/projects/MyTasksPage.jsx';
 import { LoadingScreen } from '../components/molecules/LoadingScreen.jsx';
 
@@ -66,6 +67,7 @@ export default function App() {
               <Route path="/c/:companyId/workflow" element={<WorkflowPage />} />
               <Route path="/c/:companyId/projects" element={<ProjectsPage />} />
               <Route path="/c/:companyId/projects/:projectId" element={<ProjectDetailPage />} />
+              <Route path="/c/:companyId/projects/:projectId/bulk-create" element={<BulkCreateTasksPage />} />
               <Route path="/c/:companyId/my-tasks" element={<MyTasksPage />} />
             </Route>
 
