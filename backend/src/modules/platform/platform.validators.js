@@ -37,3 +37,24 @@ export const companyStatusSchema = z.object({
 export const companyIdParamSchema = z.object({
   params: z.object({ id: z.string().min(1) }),
 });
+
+export const listPasswordResetRequestsSchema = z.object({
+  query: z.object({
+    status: z.enum(['PENDING', 'RESOLVED', 'REJECTED']).optional(),
+  }).optional(),
+});
+
+export const handlePasswordResetRequestSchema = z.object({
+  params: z.object({ requestId: z.string().min(1) }),
+  body: z.object({
+    action: z.enum(['resolve', 'reject']),
+    note: z.string().max(500).optional(),
+  }),
+});
+
+export const resetUserPasswordSchema = z.object({
+  params: z.object({ userId: z.string().min(1) }),
+  body: z.object({
+    newPassword: z.string().min(6),
+  }),
+});

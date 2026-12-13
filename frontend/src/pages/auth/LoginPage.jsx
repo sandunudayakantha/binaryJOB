@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Mail, Lock, ArrowRight } from 'lucide-react';
+import { Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { authApi } from '../../api/auth.api.js';
 import { Input } from '../../components/atoms/Input.jsx';
 import { Button } from '../../components/atoms/Button.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
@@ -12,6 +13,9 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState('login'); // login | forgot
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -23,9 +27,7 @@ export function LoginPage() {
       const memberships = res.data.memberships || [];
       if (user.platformRole === 'SUPER_ADMIN') {
         navigate('/platform');
-      } else if (memberships.length === 1) {
-        navigate(`/c/${memberships[0].company._id}`);
-      } else if (memberships.length > 1) {
+      } else if (memberships.length >= 1) {
         navigate(`/c/${memberships[0].company._id}`);
       } else {
         navigate('/');
@@ -37,52 +39,81 @@ export function LoginPage() {
     }
   };
 
+  const onForgot = async (e) => {
+    e.preventDefault();
+    setForgotLoading(true);
+    try {
+      const res = await authApi.forgotPassword({ email: forgotEmail });
+      toast.success(res?.message || 'Password reset request sent to admin');
+      setMode('login');
+      setForgotEmail('');
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Could not send reset request');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
   return (
     <div>
-      <div className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.2em] text-blue-700/70">Welcome back</p>
-        <h2 className="mt-2 text-2xl font-semibold text-slate-900">Sign in to your workspace</h2>
-        <p className="mt-2 text-sm text-slate-600">Use your account credentials to continue.</p>
+      <div className="mb-8 flex justify-center">
+        <div className="h-14 w-14 rounded-2xl bg-blue-600 shadow-lg shadow-blue-200 flex items-center justify-center text-white font-bold text-xl">B</div>
       </div>
+      <h2 className="text-2xl font-bold text-slate-900 text-center">
+        {mode === 'login' ? 'Welcome back' : 'Reset password'}
+      </h2>
+      <p className="mt-2 text-sm text-slate-500 text-center mb-8">
+        {mode === 'login'
+          ? 'Sign in to your workspace to continue.'
+          : 'Enter your email. We’ll send a reset request to your administrator.'}
+      </p>
 
-      <form onSubmit={onSubmit} className="space-y-4">
-        <FormField label={<span className="text-slate-700">Email</span>}>
-          <div className="relative">
-            <Mail size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-            <Input
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="you@company.com"
-              required
-              className="pl-11 border-white/90 bg-white/70 text-slate-900 placeholder:text-slate-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
-            />
+      {mode === 'login' ? (
+        <form onSubmit={onSubmit} className="space-y-5">
+          <FormField label="Email" htmlFor="email">
+            <div className="relative">
+              <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input id="email" type="email" className="pl-10" placeholder="you@company.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+            </div>
+          </FormField>
+          <FormField label="Password" htmlFor="password">
+            <div className="relative">
+              <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input id="password" type="password" className="pl-10" placeholder="••••••••" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+            </div>
+          </FormField>
+          <div className="flex justify-end -mt-1">
+            <button type="button" className="text-sm text-blue-600 hover:text-blue-700 hover:underline" onClick={() => { setMode('forgot'); setForgotEmail(form.email); }}>
+              Forgot password?
+            </button>
           </div>
-        </FormField>
-
-        <FormField label={<span className="text-slate-700">Password</span>}>
-          <div className="relative">
-            <Lock size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-            <Input
-              type="password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder="••••••••"
-              required
-              className="pl-11 border-white/90 bg-white/70 text-slate-900 placeholder:text-slate-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
-            />
+          <Button type="submit" className="w-full" size="lg" disabled={loading}>
+            {loading ? 'Signing in...' : 'Sign in'} <ArrowRight size={16} />
+          </Button>
+        </form>
+      ) : (
+        <form onSubmit={onForgot} className="space-y-5">
+          <FormField label="Email" htmlFor="forgot-email">
+            <div className="relative">
+              <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input id="forgot-email" type="email" className="pl-10" placeholder="you@company.com" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} required />
+            </div>
+          </FormField>
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-3 text-xs text-slate-600">
+            Company members: request goes to your company admin/owner. Company admins/owners: request goes to the super admin.
           </div>
-        </FormField>
+          <Button type="submit" className="w-full" size="lg" disabled={forgotLoading}>
+            {forgotLoading ? 'Sending request...' : 'Send reset request'}
+          </Button>
+          <button type="button" className="w-full text-sm text-slate-600 hover:text-slate-900 inline-flex items-center justify-center gap-2" onClick={() => setMode('login')}>
+            <ArrowLeft size={14} /> Back to sign in
+          </button>
+        </form>
+      )}
 
-        <Button
-          type="submit"
-          className="w-full mt-2 py-3.5 bg-blue-600/90 hover:bg-blue-600 text-white border border-blue-300/40 shadow-[0_10px_30px_rgba(37,99,235,0.25)]"
-          disabled={loading}
-        >
-          {loading ? 'Signing in...' : 'Sign in'}
-          {!loading && <ArrowRight size={16} />}
-        </Button>
-      </form>
+      <p className="mt-8 text-center text-xs text-slate-400">
+        Multi-company task management. Secure access by role.
+      </p>
     </div>
   );
 }

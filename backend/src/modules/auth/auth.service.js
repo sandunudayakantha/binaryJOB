@@ -3,6 +3,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../utils/tokens.js';
 import { User } from '../../models/User.js';
 import { CompanyMember } from '../../models/CompanyMember.js';
+import { PasswordResetRequest } from '../../models/PasswordResetRequest.js';
 
 const buildTokens = (user) => {
   const payload = { sub: user._id.toString(), role: user.platformRole };
@@ -76,6 +77,17 @@ export const me = async (userId) => {
   };
 };
 
+export const updateProfile = async (userId, { name, avatarUrl }) => {
+  const user = await User.findById(userId);
+  if (!user) throw new ApiError(404, 'User not found', 'NOT_FOUND');
+
+  if (typeof name === 'string') user.name = name.trim();
+  if (typeof avatarUrl === 'string') user.avatarUrl = avatarUrl.trim();
+
+  await user.save();
+  return { user: user.toSafeJSON() };
+};
+
 export const changePassword = async (userId, { currentPassword, newPassword }) => {
   const user = await User.findById(userId);
   if (!user) throw new ApiError(404, 'User not found', 'NOT_FOUND');
@@ -84,4 +96,65 @@ export const changePassword = async (userId, { currentPassword, newPassword }) =
   user.passwordHash = await bcrypt.hash(newPassword, 10);
   await user.save();
   return { changed: true };
+};
+
+const isAdminLikeMembership = (m) => {
+  if (!m) return false;
+  if (m.isOwner) return true;
+  const slug = m.roleId?.slug;
+  return slug === 'owner' || slug === 'admin';
+};
+
+export const requestPasswordReset = async ({ email }) => {
+  const normalized = email.toLowerCase().trim();
+  const user = await User.findOne({ email: normalized });
+
+  // Always return generic success to avoid account enumeration.
+  if (!user) return { requested: true };
+
+  // Super admins: direct them to platform admin (no one above). We still record a SUPER_ADMIN request.
+  if (user.platformRole === 'SUPER_ADMIN') {
+    await PasswordResetRequest.findOneAndUpdate(
+      { userId: user._id, targetType: 'SUPER_ADMIN', status: 'PENDING' },
+      { $set: { email: user.email, name: user.name, targetType: 'SUPER_ADMIN', companyIds: [] } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    return { requested: true, target: 'SUPER_ADMIN' };
+  }
+
+  const memberships = await CompanyMember.find({ userId: user._id, status: 'ACTIVE' })
+    .populate('roleId', 'name slug');
+
+  if (!memberships.length) {
+    // No company context; fall back to super admin request.
+    await PasswordResetRequest.findOneAndUpdate(
+      { userId: user._id, targetType: 'SUPER_ADMIN', status: 'PENDING' },
+      { $set: { email: user.email, name: user.name, targetType: 'SUPER_ADMIN', companyIds: [] } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    return { requested: true, target: 'SUPER_ADMIN' };
+  }
+
+  const adminMemberships = memberships.filter(isAdminLikeMembership);
+  const memberMemberships = memberships.filter((m) => !isAdminLikeMembership(m));
+
+  // If user is admin/owner in any company (and request is for forgot password), route to super admin.
+  if (adminMemberships.length > 0) {
+    const companyIds = adminMemberships.map((m) => m.companyId).filter(Boolean);
+    await PasswordResetRequest.findOneAndUpdate(
+      { userId: user._id, targetType: 'SUPER_ADMIN', status: 'PENDING' },
+      { $set: { email: user.email, name: user.name, targetType: 'SUPER_ADMIN', companyIds } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    return { requested: true, target: 'SUPER_ADMIN' };
+  }
+
+  // Regular member: request goes to company admin(s) of their companies.
+  const companyIds = memberMemberships.map((m) => m.companyId).filter(Boolean);
+  await PasswordResetRequest.findOneAndUpdate(
+    { userId: user._id, targetType: 'COMPANY_ADMIN', status: 'PENDING' },
+    { $set: { email: user.email, name: user.name, targetType: 'COMPANY_ADMIN', companyIds } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  return { requested: true, target: 'COMPANY_ADMIN' };
 };

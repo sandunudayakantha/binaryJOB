@@ -15,6 +15,7 @@ import { ProjectsPage } from '../pages/company/ProjectsPage.jsx';
 import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage.jsx';
 import { BulkCreateTasksPage } from '../pages/projects/BulkCreateTasksPage.jsx';
 import { MyTasksPage } from '../pages/projects/MyTasksPage.jsx';
+import { ProfilePage } from '../pages/profile/ProfilePage.jsx';
 import { LoadingScreen } from '../components/molecules/LoadingScreen.jsx';
 
 const queryClient = new QueryClient({
@@ -57,6 +58,7 @@ export default function App() {
 
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route path="/" element={<HomeRedirect />} />
+              <Route path="/profile" element={<ProfilePage />} />
 
               <Route path="/platform" element={<SuperAdminOnly><PlatformDashboard /></SuperAdminOnly>} />
               <Route path="/platform/companies" element={<SuperAdminOnly><CompaniesPage /></SuperAdminOnly>} />

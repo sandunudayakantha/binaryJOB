@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 import { Select } from '../atoms/Select.jsx';
@@ -10,6 +11,7 @@ export function Topbar({ title }) {
     roleSlug === 'owner' ||
     roleSlug === 'admin' ||
     hasPermission(permissions, ['company:switch', 'company:update']);
+
   return (
     <header className="mx-3 mt-3 mb-0 flex h-[76px] items-center justify-between rounded-2xl border border-white/20 bg-white/[0.04] px-5 sm:px-6 shadow-[0_4px_14px_rgba(59,130,246,0.02)] backdrop-blur-xl">
       <div>
@@ -22,24 +24,31 @@ export function Topbar({ title }) {
             <Select value={activeCompanyId} onChange={(e) => {
               const id = e.target.value;
               setActiveCompanyId(id);
-              if (id) window.location.href = `/c/${id}`;
+              window.location.href = `/c/${id}`;
             }}>
-              <option value="">Select company</option>
               {memberships.map((m) => (
                 <option key={m.company._id} value={m.company._id}>{m.company.name}</option>
               ))}
             </Select>
           </div>
         )}
-        <div className="flex items-center gap-3">
+        <Link
+          to="/profile"
+          className="flex items-center gap-3 rounded-2xl border border-transparent px-2 py-1 transition hover:border-white/60 hover:bg-white/40"
+          title="Open my profile"
+        >
           <div className="text-right hidden sm:block">
-            <div className="text-sm font-medium text-slate-900">{user?.name}</div>
-            <div className="text-xs text-slate-500">{isSuperAdmin ? 'Super Admin' : 'Company User'}</div>
+            <p className="text-sm font-medium text-slate-800">{user?.name}</p>
+            <p className="text-xs text-slate-500">{isSuperAdmin ? 'Super Admin' : (activeMembership?.role?.name || 'Member')}</p>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600/90 text-white font-semibold text-sm shadow-[0_10px_20px_rgba(37,99,235,0.22)]">
-            {(user?.name || 'U').slice(0, 1).toUpperCase()}
+          <div className="h-10 w-10 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 font-semibold overflow-hidden">
+            {user?.avatarUrl ? (
+              <img src={user.avatarUrl} alt={user?.name || 'Profile'} className="h-full w-full object-cover" />
+            ) : (
+              user?.name?.[0]?.toUpperCase() || 'U'
+            )}
           </div>
-        </div>
+        </Link>
       </div>
     </header>
   );

@@ -5,6 +5,7 @@ import { User } from '../../models/User.js';
 import { Role } from '../../models/Role.js';
 import { CompanyMember } from '../../models/CompanyMember.js';
 import { Company } from '../../models/Company.js';
+import { PasswordResetRequest } from '../../models/PasswordResetRequest.js';
 
 export const listMembers = async (companyId) => {
   return CompanyMember.find({ companyId })
@@ -108,6 +109,63 @@ export const updateMember = async (company, memberId, payload) => {
 
   await member.save();
   return CompanyMember.findById(member._id).populate('userId', 'name email platformRole isActive').populate('roleId', 'name slug permissions isSystem');
+};
+
+export const resetMemberPassword = async (company, memberId, actorUser, newPassword) => {
+  const member = await CompanyMember.findOne({ _id: memberId, companyId: company._id }).populate('roleId', 'slug name');
+  if (!member) throw new ApiError(404, 'Member not found', 'MEMBER_NOT_FOUND');
+
+  const targetIsAdminLike = !!member.isOwner || ['owner', 'admin'].includes(member.roleId?.slug);
+  if (targetIsAdminLike) {
+    throw new ApiError(403, 'Admin/owner passwords can only be reset by a super admin', 'ADMIN_PASSWORD_RESET_REQUIRES_SUPER_ADMIN');
+  }
+
+  const user = await User.findById(member.userId);
+  if (!user) throw new ApiError(404, 'User not found', 'NOT_FOUND');
+
+  user.passwordHash = await bcrypt.hash(newPassword, 10);
+  await user.save();
+
+  // Resolve any pending company-admin reset request for this user for this company.
+  await PasswordResetRequest.updateMany(
+    { userId: user._id, targetType: 'COMPANY_ADMIN', status: 'PENDING', companyIds: company._id },
+    { $set: { status: 'RESOLVED', resolvedBy: actorUser?._id, resolvedAt: new Date(), resolutionNote: 'Password reset by company admin' } }
+  );
+
+  return { reset: true, userId: String(user._id) };
+};
+
+export const listPasswordResetRequests = async (companyId, status = 'PENDING') => {
+  const filter = { targetType: 'COMPANY_ADMIN', companyIds: companyId };
+  if (status) filter.status = status;
+  return PasswordResetRequest.find(filter)
+    .populate('userId', 'name email platformRole isActive')
+    .populate('resolvedBy', 'name email')
+    .sort({ createdAt: -1 })
+    .limit(100);
+};
+
+export const handlePasswordResetRequest = async (company, requestId, actorUser, { action, note }) => {
+  const reqDoc = await PasswordResetRequest.findOne({ _id: requestId, targetType: 'COMPANY_ADMIN', companyIds: company._id });
+  if (!reqDoc) throw new ApiError(404, 'Password reset request not found', 'RESET_REQUEST_NOT_FOUND');
+  if (reqDoc.status !== 'PENDING') return reqDoc;
+
+  if (action === 'reject') {
+    reqDoc.status = 'REJECTED';
+    reqDoc.resolvedBy = actorUser?._id;
+    reqDoc.resolvedAt = new Date();
+    reqDoc.resolutionNote = note || 'Rejected by company admin';
+    await reqDoc.save();
+    return reqDoc;
+  }
+
+  // "resolve" without password change is not enough; admins should use reset endpoint.
+  reqDoc.status = 'RESOLVED';
+  reqDoc.resolvedBy = actorUser?._id;
+  reqDoc.resolvedAt = new Date();
+  reqDoc.resolutionNote = note || 'Marked resolved by company admin';
+  await reqDoc.save();
+  return reqDoc;
 };
 
 export const listCompanyRoles = async (companyId) => Role.find({ companyId }).sort({ isSystem: -1, name: 1 });

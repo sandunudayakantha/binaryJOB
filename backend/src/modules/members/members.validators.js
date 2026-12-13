@@ -24,3 +24,25 @@ export const updateMemberSchema = z.object({
     }).optional(),
   }).refine((b) => Object.keys(b).length > 0, 'At least one field is required'),
 });
+
+export const resetMemberPasswordSchema = z.object({
+  params: z.object({ companyId: z.string().min(1), memberId: z.string().min(1) }),
+  body: z.object({
+    newPassword: z.string().min(6),
+  }),
+});
+
+export const listPasswordResetRequestsSchema = z.object({
+  params: z.object({ companyId: z.string().min(1) }),
+  query: z.object({
+    status: z.enum(['PENDING', 'RESOLVED', 'REJECTED']).optional(),
+  }).optional(),
+});
+
+export const handlePasswordResetRequestSchema = z.object({
+  params: z.object({ companyId: z.string().min(1), requestId: z.string().min(1) }),
+  body: z.object({
+    action: z.enum(['resolve', 'reject']),
+    note: z.string().max(500).optional(),
+  }),
+});

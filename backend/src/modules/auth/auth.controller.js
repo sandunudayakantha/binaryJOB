@@ -29,7 +29,20 @@ export const me = asyncHandler(async (req, res) => {
   res.json(new ApiResponse({ data }));
 });
 
+export const updateProfile = asyncHandler(async (req, res) => {
+  const data = await authService.updateProfile(req.user._id, req.body);
+  res.json(new ApiResponse({ message: 'Profile updated', data }));
+});
+
 export const changePassword = asyncHandler(async (req, res) => {
   const data = await authService.changePassword(req.user._id, req.body);
   res.json(new ApiResponse({ message: 'Password updated', data }));
+});
+
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const data = await authService.requestPasswordReset(req.body);
+  res.json(new ApiResponse({
+    message: 'If the account exists, a password reset request was sent to the administrator.',
+    data,
+  }));
 });

@@ -10,6 +10,7 @@ import { TaskState } from '../../models/TaskState.js';
 import { Project } from '../../models/Project.js';
 import { Task } from '../../models/Task.js';
 import { DEFAULT_ROLE_PERMISSIONS } from '../../utils/permissions.js';
+import { PasswordResetRequest } from '../../models/PasswordResetRequest.js';
 
 const ensureUniqueSlug = async (base, excludeId = null) => {
   let slug = slugify(base);
@@ -156,4 +157,43 @@ export const getPlatformStats = async () => {
     tasks: { total: tasksTotal },
     recentCompanies,
   };
+};
+
+export const listPasswordResetRequests = async (status = 'PENDING') => {
+  const filter = { targetType: 'SUPER_ADMIN' };
+  if (status) filter.status = status;
+  return PasswordResetRequest.find(filter)
+    .populate('userId', 'name email platformRole isActive')
+    .populate('companyIds', 'name slug')
+    .populate('resolvedBy', 'name email')
+    .sort({ createdAt: -1 })
+    .limit(100);
+};
+
+export const handlePasswordResetRequest = async (requestId, actorUser, { action, note }) => {
+  const reqDoc = await PasswordResetRequest.findOne({ _id: requestId, targetType: 'SUPER_ADMIN' });
+  if (!reqDoc) throw new ApiError(404, 'Password reset request not found', 'RESET_REQUEST_NOT_FOUND');
+  if (reqDoc.status !== 'PENDING') return reqDoc;
+
+  reqDoc.status = action === 'reject' ? 'REJECTED' : 'RESOLVED';
+  reqDoc.resolvedBy = actorUser?._id;
+  reqDoc.resolvedAt = new Date();
+  reqDoc.resolutionNote = note || (action === 'reject' ? 'Rejected by super admin' : 'Marked resolved by super admin');
+  await reqDoc.save();
+  return reqDoc;
+};
+
+export const resetUserPassword = async (userId, actorUser, newPassword) => {
+  const user = await User.findById(userId);
+  if (!user) throw new ApiError(404, 'User not found', 'NOT_FOUND');
+
+  user.passwordHash = await bcrypt.hash(newPassword, 10);
+  await user.save();
+
+  await PasswordResetRequest.updateMany(
+    { userId: user._id, targetType: 'SUPER_ADMIN', status: 'PENDING' },
+    { $set: { status: 'RESOLVED', resolvedBy: actorUser?._id, resolvedAt: new Date(), resolutionNote: 'Password reset by super admin' } }
+  );
+
+  return { reset: true, userId: String(user._id) };
 };

@@ -31,3 +31,18 @@ export const getStats = asyncHandler(async (req, res) => {
   const data = await service.getPlatformStats();
   res.json(new ApiResponse({ data }));
 });
+
+export const listPasswordResetRequests = asyncHandler(async (req, res) => {
+  const data = await service.listPasswordResetRequests(req.query?.status || 'PENDING');
+  res.json(new ApiResponse({ data }));
+});
+
+export const handlePasswordResetRequest = asyncHandler(async (req, res) => {
+  const data = await service.handlePasswordResetRequest(req.params.requestId, req.user, req.body);
+  res.json(new ApiResponse({ message: 'Password reset request updated', data }));
+});
+
+export const resetUserPassword = asyncHandler(async (req, res) => {
+  const data = await service.resetUserPassword(req.params.userId, req.user, req.body.newPassword);
+  res.json(new ApiResponse({ message: 'User password reset', data }));
+});

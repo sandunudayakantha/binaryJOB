@@ -1,17 +1,51 @@
-import { useQuery } from '@tanstack/react-query';
-import { Building2, Users, FolderKanban, CheckSquare } from 'lucide-react';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Building2, Users, FolderKanban, KeyRound } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { platformApi } from '../../api/platform.api.js';
 import { StatCard } from '../../components/molecules/StatCard.jsx';
 import { PageHeader } from '../../components/molecules/PageHeader.jsx';
 import { Card } from '../../components/atoms/Card.jsx';
 import { Badge } from '../../components/atoms/Badge.jsx';
+import { Button } from '../../components/atoms/Button.jsx';
+import { Modal } from '../../components/organisms/Modal.jsx';
+import { FormField } from '../../components/molecules/FormField.jsx';
+import { Input } from '../../components/atoms/Input.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
 
 export function PlatformDashboard() {
+  const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ['platform-stats'], queryFn: platformApi.stats });
+  const requestsQ = useQuery({ queryKey: ['platform-password-reset-requests'], queryFn: () => platformApi.listPasswordResetRequests('PENDING') });
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetTarget, setResetTarget] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
   const stats = data?.data;
 
+  const resetMut = useMutation({
+    mutationFn: () => platformApi.resetUserPassword(resetTarget.userId?._id || resetTarget.userId, { newPassword }),
+    onSuccess: () => {
+      toast.success('Password reset');
+      setResetOpen(false);
+      setResetTarget(null);
+      setNewPassword('');
+      qc.invalidateQueries({ queryKey: ['platform-password-reset-requests'] });
+    },
+    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to reset password'),
+  });
+
+  const handleReqMut = useMutation({
+    mutationFn: ({ requestId, action }) => platformApi.handlePasswordResetRequest(requestId, { action }),
+    onSuccess: (_, vars) => {
+      toast.success(vars.action === 'reject' ? 'Request dismissed' : 'Request resolved');
+      qc.invalidateQueries({ queryKey: ['platform-password-reset-requests'] });
+    },
+    onError: (e) => toast.error(e?.response?.data?.message || 'Failed'),
+  });
+
   if (isLoading) return <LoadingScreen />;
+
+  const resetRequests = requestsQ.data?.data || [];
 
   return (
     <div>
@@ -22,6 +56,37 @@ export function PlatformDashboard() {
         <StatCard label="Users (Memberships)" value={stats?.users?.activeMemberships ?? 0} icon={Users} tone="slate" />
         <StatCard label="Projects / Tasks" value={`${stats?.projects?.total ?? 0} / ${stats?.tasks?.total ?? 0}`} icon={FolderKanban} tone="amber" />
       </div>
+
+      <Card className="mt-6 p-5">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">Password reset requests</h3>
+            <p className="text-xs text-slate-500 mt-1">Company admin/owner requests (and orphan accounts) that require super admin action.</p>
+          </div>
+          <Badge className={resetRequests.length ? 'bg-amber-100 text-amber-800 border-amber-200' : ''}>{resetRequests.length} pending</Badge>
+        </div>
+        <div className="space-y-2">
+          {resetRequests.map((r) => (
+            <div key={r._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-white/70 bg-white/55 px-3 py-3">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-slate-900 truncate">{r.name || r.userId?.name || r.email}</div>
+                <div className="text-xs text-slate-500 truncate">
+                  {r.email}
+                  {r.companyIds?.length ? ` • ${r.companyIds.map((c) => c.name).join(', ')}` : ''}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{r.createdAt ? new Date(r.createdAt).toLocaleString() : ''}</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="secondary" onClick={() => { setResetTarget(r); setNewPassword(''); setResetOpen(true); }}>
+                  <KeyRound size={14} /> Reset password
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => handleReqMut.mutate({ requestId: r._id, action: 'reject' })}>Dismiss</Button>
+              </div>
+            </div>
+          ))}
+          {!resetRequests.length && <p className="text-sm text-slate-500">No pending reset requests.</p>}
+        </div>
+      </Card>
 
       <Card className="mt-6 overflow-hidden">
         <div className="border-b border-slate-200 px-5 py-4">
@@ -57,6 +122,21 @@ export function PlatformDashboard() {
           </table>
         </div>
       </Card>
+
+      <Modal title={resetTarget ? `Reset password • ${resetTarget.name || resetTarget.email}` : 'Reset password'} open={resetOpen} onClose={() => setResetOpen(false)}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); resetMut.mutate(); }}>
+          <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-3 text-xs text-slate-600">
+            This resets the user's password immediately. Share the new password securely with them.
+          </div>
+          <FormField label="New password">
+            <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={6} required placeholder="At least 6 characters" />
+          </FormField>
+          <div className="flex justify-end gap-3 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setResetOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={resetMut.isPending || !resetTarget}>{resetMut.isPending ? 'Resetting...' : 'Reset password'}</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { Building2, LayoutDashboard, Users, Shield, Workflow, FolderKanban, CheckSquare, LogOut } from 'lucide-react';
+import { Building2, LayoutDashboard, Users, Shield, Workflow, FolderKanban, CheckSquare, LogOut, User } from 'lucide-react';
 import { cn } from '../../utils/cn.js';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
@@ -46,6 +46,9 @@ export function Sidebar() {
             {hasPermission(permissions, ['tasks:read','tasks:change_state']) && <NavLink to={`/c/${activeCompanyId}/my-tasks`} className={navItem}><CheckSquare size={18} /> My Tasks</NavLink>}
           </>
         )}
+
+        <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">Account</div>
+        <NavLink to="/profile" className={navItem}><User size={18} /> My Profile</NavLink>
 
         {!isSuperAdmin && !activeCompanyId && (
           <div className="p-3 text-sm text-slate-500">No company assigned.</div>

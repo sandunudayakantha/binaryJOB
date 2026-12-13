@@ -3,6 +3,7 @@ import { Sidebar } from '../organisms/Sidebar.jsx';
 import { Topbar } from '../organisms/Topbar.jsx';
 
 const titleFromPath = (path) => {
+  if (path.startsWith('/profile')) return 'My Profile';
   if (path.startsWith('/platform/companies')) return 'Companies';
   if (path.startsWith('/platform')) return 'Platform Dashboard';
   if (path.includes('/projects')) return 'Projects';
