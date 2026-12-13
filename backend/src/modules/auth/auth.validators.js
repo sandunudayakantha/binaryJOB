@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { strongPassword } from '../../utils/password.js';
 
 export const loginSchema = z.object({
   body: z.object({
@@ -17,7 +18,7 @@ export const updateProfileSchema = z.object({
 export const changePasswordSchema = z.object({
   body: z.object({
     currentPassword: z.string().min(1),
-    newPassword: z.string().min(6),
+    newPassword: strongPassword,
   }),
 });
 

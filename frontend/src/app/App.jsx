@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext.jsx';
@@ -30,6 +30,17 @@ function Protected({ children }) {
   return children;
 }
 
+// Accounts that were seeded or reset with an admin-chosen password must replace
+// it before they can use the workspace.
+function PasswordChangeGate({ children }) {
+  const { mustChangePassword } = useAuth();
+  const location = useLocation();
+  if (mustChangePassword && location.pathname !== '/profile') {
+    return <Navigate to="/profile" replace />;
+  }
+  return children;
+}
+
 function SuperAdminOnly({ children }) {
   const { isSuperAdmin, isLoading } = useAuth();
   if (isLoading) return <AppShellSkeleton />;
@@ -57,7 +68,7 @@ export default function App() {
               <Route path="/login" element={<LoginPage />} />
             </Route>
 
-            <Route element={<Protected><AppLayout /></Protected>}>
+            <Route element={<Protected><PasswordChangeGate><AppLayout /></PasswordChangeGate></Protected>}>
               <Route path="/" element={<HomeRedirect />} />
               <Route path="/profile" element={<ProfilePage />} />
 

@@ -93,3 +93,17 @@ The seed is idempotent (safe to run multiple times).
 - Add pagination/search on large lists and more dashboard charts
 - Move uploads to S3-compatible storage for production SaaS
 - Add tests (API + UI) and Docker Compose for local setup
+
+## Security configuration
+
+The API applies these controls in code; a few deployment-level items remain for you to enable:
+
+- **Secrets**: production refuses to start unless `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are set to different 32+ character values. Generate them with
+  `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and keep `.env` at mode `600`.
+- **First login**: accounts created by the seed script, or reset by an admin/super admin, must choose a new password before using the workspace. The seed script refuses to run with `NODE_ENV=production`.
+- **Passwords**: minimum 12 characters with upper/lowercase letters, a number and a symbol. Login is rate limited and an account locks for 15 minutes after 5 failed attempts.
+- **Sessions**: refresh tokens are stored hashed, rotate on every refresh, and reuse revokes all sessions. Password changes/resets bump `tokenVersion`, invalidating existing access and refresh tokens. Access tokens live in memory only; the refresh token is an httpOnly cookie.
+- **Uploads**: only JPG/PNG/WebP/GIF are accepted, verified by magic bytes rather than filename or MIME header alone, and local files are served with `nosniff` and `Content-Disposition: attachment` to configured client origins. Use Cloudinary (recommended) for production.
+- **CSRF / proxy**: cookie endpoints and login check `Origin`/`Referer` against `CLIENT_URL(S)`. Set `TRUST_PROXY` only when the API is genuinely behind a trusted proxy, and use `CSRF_PROTECTION=false` only if a proxy already enforces it.
+- **CSP**: `frontend/index.html` includes a restrictive Content-Security-Policy meta tag. If you deploy behind a server, also send the equivalent `Content-Security-Policy` and HSTS headers there.
+- **Remaining deploy-level work**: enable MFA/SSO at the identity layer, serve attachments from a private CDN/bucket with signed URLs, terminate TLS at the edge, and use a secret manager instead of a file-based `.env`.

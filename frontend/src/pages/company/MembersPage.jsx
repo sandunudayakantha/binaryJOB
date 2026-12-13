@@ -60,7 +60,14 @@ export function MembersPage() {
       setResetOpen(false); setResetMember(null); setResetPassword('');
       qc.invalidateQueries({ queryKey: ['password-reset-requests', companyId] });
     },
-    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to reset password'),
+    onError: (e) => {
+      const code = e?.response?.data?.code;
+      if (code === 'CROSS_TENANT_PASSWORD_RESET') {
+        toast.error('This user belongs to other companies. Ask them to use “Forgot password” so a platform admin can reset it.');
+      } else {
+        toast.error(e?.response?.data?.message || 'Failed to reset password');
+      }
+    },
   });
 
   const handleResetReqMut = useMutation({
@@ -230,7 +237,7 @@ export function MembersPage() {
         <form onSubmit={(e) => { e.preventDefault(); addMut.mutate(form); }} className="space-y-4">
           <FormField label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></FormField>
           <FormField label="Email"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></FormField>
-          <FormField label="Password" hint="Required for new users. Existing users can be added by email."><Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></FormField>
+          <FormField label="Password" hint="Required for new users (12+ characters, mixed case, number, symbol). Existing users can be added by email."><Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} minLength={12} /></FormField>
           <FormField label="Role">
             <Select value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })} required>
               <option value="">Select role</option>
@@ -247,10 +254,10 @@ export function MembersPage() {
       <Modal title={resetMember ? `Reset password • ${resetMember.userId?.name || resetMember.userId?.email || ''}` : 'Reset password'} open={resetOpen} onClose={() => setResetOpen(false)}>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); resetPasswordMut.mutate(); }}>
           <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-3 text-xs text-slate-600">
-            Set a new password for this member. Admin/owner passwords can only be reset by a super admin.
+            Set a new password for this member. Admin/owner passwords can only be reset by a super admin. Members who also belong to other companies must use “Forgot password”. They will be asked to choose a new password after signing in.
           </div>
           <FormField label="New password">
-            <Input type="password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} minLength={6} required placeholder="At least 6 characters" />
+            <Input type="password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} minLength={12} required placeholder="At least 12 characters" />
           </FormField>
           <div className="flex justify-end gap-3 pt-2">
             <Button type="button" variant="secondary" onClick={() => setResetOpen(false)}>Cancel</Button>

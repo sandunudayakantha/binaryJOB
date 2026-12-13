@@ -1,14 +1,15 @@
 import axios from 'axios';
-import { API_URL, TOKEN_KEY } from '../utils/constants.js';
+import { API_URL } from '../utils/constants.js';
 import { beginAction, endAction, failAction } from '../features/actionProgress/actionProgressStore.js';
 
-let accessToken = localStorage.getItem(TOKEN_KEY) || null;
+// The access token is held in memory only. It is restored on page load by
+// exchanging the httpOnly refresh cookie, never persisted to localStorage where
+// any XSS could read it.
+let accessToken = null;
 let onUnauth = null;
 
 export const setAccessToken = (token) => {
-  accessToken = token;
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  accessToken = token || null;
 };
 
 export const getAccessToken = () => accessToken;
@@ -64,3 +65,17 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// Exchange the refresh cookie for a fresh access token on app startup.
+export const bootstrapSession = async () => {
+  try {
+    const { data } = await api.post('/auth/refresh');
+    const token = data?.data?.accessToken;
+    if (!token) return false;
+    setAccessToken(token);
+    return true;
+  } catch {
+    setAccessToken(null);
+    return false;
+  }
+};

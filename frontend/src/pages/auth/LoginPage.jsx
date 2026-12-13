@@ -29,7 +29,9 @@ export function LoginPage() {
       await new Promise((resolve) => setTimeout(resolve, 1200));
       const user = res.data.user;
       const memberships = res.data.memberships || [];
-      if (user.platformRole === 'SUPER_ADMIN') {
+      if (user.mustChangePassword) {
+        navigate('/profile');
+      } else if (user.platformRole === 'SUPER_ADMIN') {
         navigate('/platform');
       } else if (memberships.length >= 1) {
         navigate(`/c/${memberships[0].company._id}`);
@@ -101,7 +103,7 @@ export function LoginPage() {
             </div>
           </FormField>
           <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-3 text-xs text-slate-600">
-            Company members: request goes to your company admin/owner. Company admins/owners: request goes to the super admin.
+            Enter the email for your account. If it exists, a reset request will be sent to the appropriate administrator.
           </div>
           <Button type="submit" className="w-full" size="lg" disabled={forgotLoading}>
             {forgotLoading ? 'Sending request...' : 'Send reset request'}

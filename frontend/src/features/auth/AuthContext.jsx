@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../../api/auth.api.js';
-import { getAccessToken, setAccessToken, setOnUnauth } from '../../api/client.js';
+import { bootstrapSession, getAccessToken, setAccessToken, setOnUnauth } from '../../api/client.js';
 import { ACTIVE_COMPANY_KEY } from '../../utils/constants.js';
 
 const AuthContext = createContext(null);
@@ -9,11 +9,21 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const [activeCompanyId, setActiveCompanyIdState] = useState(localStorage.getItem(ACTIVE_COMPANY_KEY) || '');
+  const [bootstrapped, setBootstrapped] = useState(false);
+
+  // Restore a session from the httpOnly refresh cookie on first load.
+  useEffect(() => {
+    let cancelled = false;
+    bootstrapSession()
+      .catch(() => false)
+      .finally(() => { if (!cancelled) setBootstrapped(true); });
+    return () => { cancelled = true; };
+  }, []);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['me'],
     queryFn: authApi.me,
-    enabled: !!getAccessToken(),
+    enabled: bootstrapped && !!getAccessToken(),
     retry: false,
   });
 
@@ -26,7 +36,6 @@ export function AuthProvider({ children }) {
 
   const user = data?.data?.user || null;
   const memberships = data?.data?.memberships || [];
-
   useEffect(() => {
     if (!activeCompanyId && memberships.length === 1) {
       const id = memberships[0].company?._id || memberships[0].company?.id;
@@ -85,7 +94,8 @@ export function AuthProvider({ children }) {
     activeCompany: activeMembership?.company || null,
     permissions,
     isSuperAdmin: user?.platformRole === 'SUPER_ADMIN',
-    isLoading,
+    mustChangePassword: !!user?.mustChangePassword,
+    isLoading: !bootstrapped || isLoading,
     login,
     logout,
     setActiveCompanyId,

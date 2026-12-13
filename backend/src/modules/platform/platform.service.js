@@ -9,6 +9,7 @@ import { CompanyMember } from '../../models/CompanyMember.js';
 import { TaskState } from '../../models/TaskState.js';
 import { Project } from '../../models/Project.js';
 import { Task } from '../../models/Task.js';
+import { RefreshToken } from '../../models/RefreshToken.js';
 import { DEFAULT_ROLE_PERMISSIONS } from '../../utils/permissions.js';
 import { PasswordResetRequest } from '../../models/PasswordResetRequest.js';
 
@@ -63,12 +64,24 @@ export const createCompany = async (payload, actorUserId) => {
     if (!ownerUser) {
       const passwordHash = await bcrypt.hash(payload.owner.password, 10);
       [ownerUser] = await User.create([
-        { name: payload.owner.name.trim(), email, passwordHash, platformRole: 'USER', isActive: true },
+        {
+          name: payload.owner.name.trim(),
+          email,
+          passwordHash,
+          platformRole: 'USER',
+          isActive: true,
+          mustChangePassword: true,
+        },
       ], { session });
+    } else {
+      // Never silently overwrite the password of an existing global identity:
+      // that would let company creation act as an account takeover primitive.
+      if (ownerUser.platformRole === 'SUPER_ADMIN') {
+        throw new ApiError(400, 'The platform super admin cannot be a company owner', 'SUPER_ADMIN_PROTECTED');
+      }
+      const alreadyMember = await CompanyMember.findOne({ companyId: company._id, userId: ownerUser._id }).session(session);
+      if (alreadyMember) throw new ApiError(409, 'Owner is already a member of this company', 'USER_ALREADY_COMPANY_MEMBER');
     }
-
-    const existingMembership = await CompanyMember.findOne({ companyId: company._id, userId: ownerUser._id }).session(session);
-    if (existingMembership) throw new ApiError(409, 'Owner is already a member of this company', 'USER_ALREADY_COMPANY_MEMBER');
 
     await CompanyMember.create([
       { companyId: company._id, userId: ownerUser._id, roleId: ownerRole._id, status: 'ACTIVE', isOwner: true, invitedBy: actorUserId, joinedAt: new Date() },
@@ -170,10 +183,21 @@ export const listPasswordResetRequests = async (status = 'PENDING') => {
     .limit(100);
 };
 
+const RESET_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+
 export const handlePasswordResetRequest = async (requestId, actorUser, { action, note }) => {
   const reqDoc = await PasswordResetRequest.findOne({ _id: requestId, targetType: 'SUPER_ADMIN' });
   if (!reqDoc) throw new ApiError(404, 'Password reset request not found', 'RESET_REQUEST_NOT_FOUND');
   if (reqDoc.status !== 'PENDING') return reqDoc;
+
+  if (Date.now() - new Date(reqDoc.createdAt).getTime() > RESET_REQUEST_TTL_MS) {
+    reqDoc.status = 'REJECTED';
+    reqDoc.resolvedBy = actorUser?._id;
+    reqDoc.resolvedAt = new Date();
+    reqDoc.resolutionNote = 'Expired';
+    await reqDoc.save();
+    throw new ApiError(400, 'This reset request has expired. Ask the user to submit a new request.', 'RESET_REQUEST_EXPIRED');
+  }
 
   reqDoc.status = action === 'reject' ? 'REJECTED' : 'RESOLVED';
   reqDoc.resolvedBy = actorUser?._id;
@@ -188,7 +212,11 @@ export const resetUserPassword = async (userId, actorUser, newPassword) => {
   if (!user) throw new ApiError(404, 'User not found', 'NOT_FOUND');
 
   user.passwordHash = await bcrypt.hash(newPassword, 10);
+  user.mustChangePassword = true;
+  // Invalidate every existing session for the user (all devices/companies).
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
+  await RefreshToken.updateMany({ userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
 
   await PasswordResetRequest.updateMany(
     { userId: user._id, targetType: 'SUPER_ADMIN', status: 'PENDING' },

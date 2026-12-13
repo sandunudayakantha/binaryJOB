@@ -36,6 +36,28 @@ export const NEW_PERMISSIONS = [
 ];
 
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS);
+export const PERMISSION_SET = new Set(ALL_PERMISSIONS);
+
+export const isKnownPermission = (permission) => PERMISSION_SET.has(permission);
+
+// The wildcard is an internal sentinel for owners/super admins. It must never be
+// accepted from request bodies (role definitions or member overrides).
+export const isWildcard = (permission) => permission === '*';
+
+export const normalizePermissions = (permissions = []) =>
+  Array.from(new Set(permissions)).filter((p) => isKnownPermission(p) && !isWildcard(p));
+
+export const hasPermission = (permissions = [], required, { wildcard = true } = {}) => {
+  if (wildcard && permissions.includes('*')) return true;
+  return permissions.includes(required);
+};
+
+// True when `subset` contains no permission that is missing from `superset`.
+export const isPermissionSubset = (subset = [], superset = []) => {
+  if (superset.includes('*')) return true;
+  const allowed = new Set(superset);
+  return subset.every((p) => allowed.has(p));
+};
 
 export const DEFAULT_ROLE_PERMISSIONS = {
   owner: ALL_PERMISSIONS,

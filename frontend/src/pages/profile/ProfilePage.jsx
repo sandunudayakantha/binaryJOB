@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Building2,
@@ -35,7 +36,8 @@ function InfoTile({ icon: Icon, label, value, mono = false }) {
 }
 
 export function ProfilePage() {
-  const { user, memberships, activeCompany, activeMembership, permissions, isSuperAdmin, refetchMe, logout } = useAuth();
+  const { user, memberships, activeCompany, activeMembership, permissions, isSuperAdmin, refetchMe, logout, mustChangePassword } = useAuth();
+  const navigate = useNavigate();
 
   const [form, setForm] = useState({ name: user?.name || '', avatarUrl: user?.avatarUrl || '' });
   const [savingProfile, setSavingProfile] = useState(false);
@@ -81,8 +83,12 @@ export function ProfilePage() {
     setSavingPassword(true);
     try {
       await authApi.changePassword({ currentPassword: pw.currentPassword, newPassword: pw.newPassword });
-      toast.success('Password updated');
+      toast.success('Password updated. Please sign in again.');
       setPw({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      // The server revoked every session, including this one.
+      await logout();
+      navigate('/login');
+      return;
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Could not update password');
     } finally {
@@ -96,6 +102,15 @@ export function ProfilePage() {
         title="My Profile"
         description="Manage your personal details, workspace memberships, and account security."
       />
+
+      {mustChangePassword && (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900">
+          <p className="font-semibold">Set a new password to continue</p>
+          <p className="mt-1 text-xs text-amber-800">
+            Your current password was chosen by an administrator. Choose a personal password below; you will be signed out and asked to sign in again.
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <div className="space-y-6">
@@ -227,7 +242,7 @@ export function ProfilePage() {
             <div className="mb-5 flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Change password</h3>
-                <p className="mt-1 text-xs text-slate-500">Use at least 6 characters. You’ll stay signed in after updating.</p>
+                <p className="mt-1 text-xs text-slate-500">Use at least 12 characters with upper/lowercase letters, a number and a symbol.</p>
               </div>
               <KeyRound size={18} className="text-slate-400" />
             </div>
@@ -247,7 +262,7 @@ export function ProfilePage() {
                   type="password"
                   value={pw.newPassword}
                   onChange={(e) => setPw({ ...pw, newPassword: e.target.value })}
-                  minLength={6}
+                  minLength={12}
                   autoComplete="new-password"
                   required
                 />
@@ -257,7 +272,7 @@ export function ProfilePage() {
                   type="password"
                   value={pw.confirmPassword}
                   onChange={(e) => setPw({ ...pw, confirmPassword: e.target.value })}
-                  minLength={6}
+                  minLength={12}
                   autoComplete="new-password"
                   required
                 />

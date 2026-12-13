@@ -3,8 +3,12 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { Company } from '../models/Company.js';
 import { CompanyMember } from '../models/CompanyMember.js';
 import { Role } from '../models/Role.js';
+import { normalizePermissions } from '../utils/permissions.js';
 
 export const resolveCompanyContext = asyncHandler(async (req, res, next) => {
+  if (req.user?.mustChangePassword) {
+    throw new ApiError(403, 'You must change your password before continuing', 'PASSWORD_CHANGE_REQUIRED');
+  }
   const companyId = req.params.companyId || req.body.companyId || req.query.companyId;
   if (!companyId) throw new ApiError(400, 'Company context is required', 'COMPANY_CONTEXT_REQUIRED');
 
@@ -24,11 +28,13 @@ export const resolveCompanyContext = asyncHandler(async (req, res, next) => {
   if (company.status !== 'ACTIVE') throw new ApiError(403, 'Company is inactive', 'COMPANY_INACTIVE');
 
   const role = membership.roleId;
-  const basePermissions = membership.isOwner ? ['*'] : (role?.permissions || []);
-  const grants = membership.permissionOverrides?.grant || [];
-  const revokes = new Set(membership.permissionOverrides?.revoke || []);
+  const basePermissions = membership.isOwner ? ['*'] : normalizePermissions(role?.permissions || []);
+  // Overrides are validated at write time; normalize again so legacy/unknown values
+  // (including the internal wildcard sentinel) can never widen access.
+  const grants = normalizePermissions(membership.permissionOverrides?.grant || []);
+  const revokes = new Set(normalizePermissions(membership.permissionOverrides?.revoke || []));
   const merged = Array.from(new Set([...basePermissions, ...grants])).filter((p) => !revokes.has(p));
-  const permissions = basePermissions.includes('*') && grants.length === 0 && revokes.size === 0 ? ['*'] : merged;
+  const permissions = basePermissions.includes('*') ? ['*'] : merged;
 
   req.company = company;
   req.membership = membership;

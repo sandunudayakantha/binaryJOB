@@ -18,8 +18,11 @@ import { PERMISSION_GROUPS, permissionLabel } from '../../utils/permissionCatalo
 export function RolesPage() {
   const { companyId } = useParams();
   const qc = useQueryClient();
-  const { permissions } = useAuth();
-  const canWriteRoles = hasPermission(permissions, 'roles:write');
+  const { permissions, isSuperAdmin, activeMembership } = useAuth();
+  const canWriteRoles = isSuperAdmin || hasPermission(permissions, 'roles:write');
+  // System roles (Owner/Admin/Member) keep their name; only company owners and
+  // super admins may tune their permission baseline.
+  const canEditSystemRoles = isSuperAdmin || !!activeMembership?.isOwner;
   const { data, isLoading } = useQuery({ queryKey: ['roles', companyId], queryFn: () => companyApi.listRoles(companyId) });
   const [open, setOpen] = useState(false);
   const [editingRole, setEditingRole] = useState(null);
@@ -55,7 +58,6 @@ export function RolesPage() {
     setForm({ name: role.name || '', permissions: role.permissions || [] });
     setOpen(true);
   };
-
   const onSubmit = (e) => {
     e.preventDefault();
     const payload = { name: form.name, permissions: form.permissions };
@@ -76,7 +78,7 @@ export function RolesPage() {
               </div>
               <div className="flex items-center gap-2">
                 {role.isSystem && <Badge className="bg-slate-100/80 text-slate-700 border-slate-300/80">System</Badge>}
-                {canWriteRoles && <Button variant="secondary" className="h-9 px-4 py-0 text-xs leading-none whitespace-nowrap shrink-0" onClick={() => openEdit(role)}>Edit</Button>}
+                {canWriteRoles && (!role.isSystem || canEditSystemRoles) && <Button variant="secondary" className="h-9 px-4 py-0 text-xs leading-none whitespace-nowrap shrink-0" onClick={() => openEdit(role)}>Edit</Button>}
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -93,7 +95,7 @@ export function RolesPage() {
           <FormField label="Role name">
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required disabled={!!editingRole?.isSystem} />
           </FormField>
-          {editingRole?.isSystem && <p className="text-xs text-slate-500 -mt-2">System role name is fixed, but you can change its permissions.</p>}
+          {editingRole?.isSystem && <p className="text-xs text-slate-500 -mt-2">System role names are fixed, but you can adjust its permissions below.</p>}
           <div>
             <div className="mb-2 text-sm font-medium text-slate-700">Permissions</div>
             <p className="mb-3 text-xs text-slate-500">Each toggle controls a specific button or action. The note explains what disappears when the permission is off.</p>

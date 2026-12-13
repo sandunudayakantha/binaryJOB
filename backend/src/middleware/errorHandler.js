@@ -3,7 +3,8 @@ import { ApiError } from '../utils/ApiError.js';
 import { isProd } from '../config/env.js';
 
 export const notFound = (req, res, next) => {
-  next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`, 'NOT_FOUND'));
+  // Do not reflect the requested URL back to the client.
+  next(new ApiError(404, 'Route not found', 'NOT_FOUND'));
 };
 
 export const errorHandler = (err, req, res, next) => {
@@ -17,6 +18,8 @@ export const errorHandler = (err, req, res, next) => {
     } else if (error?.code === 11000) {
       const fields = Object.keys(error.keyPattern || {});
       error = new ApiError(409, `Duplicate value for: ${fields.join(', ')}`, 'DUPLICATE');
+    } else if (error?.code === 'LIMIT_FILE_SIZE') {
+      error = new ApiError(400, 'File is too large (maximum 5MB)', 'FILE_TOO_LARGE');
     } else {
       error = new ApiError(500, isProd ? 'Internal server error' : (err.message || 'Internal server error'), 'INTERNAL_ERROR');
     }

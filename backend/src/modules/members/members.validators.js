@@ -1,13 +1,14 @@
 import { z } from 'zod';
+import { strongPassword } from '../../utils/password.js';
 
 export const companyParam = z.object({ params: z.object({ companyId: z.string().min(1) }) });
 
 export const addMemberSchema = z.object({
   params: z.object({ companyId: z.string().min(1) }),
   body: z.object({
-    name: z.string().min(2),
+    name: z.string().min(2).max(80),
     email: z.string().email(),
-    password: z.string().min(6).optional(),
+    password: strongPassword.optional(),
     roleId: z.string().min(1),
   }),
 });
@@ -28,7 +29,7 @@ export const updateMemberSchema = z.object({
 export const resetMemberPasswordSchema = z.object({
   params: z.object({ companyId: z.string().min(1), memberId: z.string().min(1) }),
   body: z.object({
-    newPassword: z.string().min(6),
+    newPassword: strongPassword,
   }),
 });
 

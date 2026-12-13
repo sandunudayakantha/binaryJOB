@@ -4,6 +4,7 @@ import { ProjectMember } from '../../models/ProjectMember.js';
 import { CompanyMember } from '../../models/CompanyMember.js';
 import { Task } from '../../models/Task.js';
 import { TaskActivity } from '../../models/TaskActivity.js';
+import { deleteTaskAttachments } from '../../utils/cloudinaryUpload.js';
 
 export const createProject = async (company, payload, actorUserId) => {
   const activeCount = await Project.countDocuments({ companyId: company._id, status: 'ACTIVE' });
@@ -114,8 +115,9 @@ export const removeProjectMember = async (companyId, projectId, userId) => {
 export const deleteProject = async (companyId, projectId) => {
   const project = await getProject(companyId, projectId);
 
-  const tasks = await Task.find({ companyId, projectId }).select('_id').lean();
+  const tasks = await Task.find({ companyId, projectId }).select('_id attachments').lean();
   const taskIds = tasks.map((t) => t._id);
+  const attachments = tasks.flatMap((t) => t.attachments || []);
 
   if (taskIds.length) {
     await TaskActivity.deleteMany({ companyId, projectId, taskId: { $in: taskIds } });
@@ -123,6 +125,8 @@ export const deleteProject = async (companyId, projectId) => {
     await TaskActivity.deleteMany({ companyId, projectId });
   }
   await Task.deleteMany({ companyId, projectId });
+  // Best-effort cleanup of stored attachment files for the deleted tasks.
+  await deleteTaskAttachments(attachments);
   await ProjectMember.deleteMany({ companyId, projectId });
   await project.deleteOne();
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { strongPassword } from '../../utils/password.js';
 
 const limitsSchema = z.object({
   maxUsers: z.coerce.number().int().min(1),
@@ -14,7 +15,7 @@ export const createCompanySchema = z.object({
     owner: z.object({
       name: z.string().min(2),
       email: z.string().email(),
-      password: z.string().min(6),
+      password: strongPassword,
     }),
   }),
 });
@@ -55,6 +56,6 @@ export const handlePasswordResetRequestSchema = z.object({
 export const resetUserPasswordSchema = z.object({
   params: z.object({ userId: z.string().min(1) }),
   body: z.object({
-    newPassword: z.string().min(6),
+    newPassword: strongPassword,
   }),
 });

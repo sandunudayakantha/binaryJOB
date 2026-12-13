@@ -137,10 +137,10 @@ export function PlatformDashboard() {
       <Modal title={resetTarget ? `Reset password • ${resetTarget.name || resetTarget.email}` : 'Reset password'} open={resetOpen} onClose={() => setResetOpen(false)}>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); resetMut.mutate(); }}>
           <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-3 text-xs text-slate-600">
-            This resets the user's password immediately. Share the new password securely with them.
+            This resets the user's password immediately. They will be asked to choose a new password after signing in. Share the temporary password securely.
           </div>
           <FormField label="New password">
-            <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={6} required placeholder="At least 6 characters" />
+            <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={12} required placeholder="At least 12 characters" />
           </FormField>
           <div className="flex justify-end gap-3 pt-2">
             <Button type="button" variant="secondary" onClick={() => setResetOpen(false)}>Cancel</Button>

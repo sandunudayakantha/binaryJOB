@@ -10,12 +10,28 @@ import { TaskState } from '../models/TaskState.js';
 import { DEFAULT_ROLE_PERMISSIONS } from '../utils/permissions.js';
 import { slugify } from '../utils/slug.js';
 
-const upsertUser = async ({ name, email, password, platformRole }) => {
+const upsertUser = async ({ name, email, password, platformRole, mustChangePassword = false }) => {
   const normalized = email.toLowerCase().trim();
   let user = await User.findOne({ email: normalized });
-  if (user) return { user, created: false };
+  if (user) {
+    // If the account still uses the well-known seed password, force a change.
+    const usingSeedPassword = await bcrypt.compare(password, user.passwordHash);
+    if (usingSeedPassword && !user.mustChangePassword) {
+      user.mustChangePassword = true;
+      await user.save();
+      console.log(`Flagged ${user.email} to change its seed password on next login`);
+    }
+    return { user, created: false };
+  }
   const passwordHash = await bcrypt.hash(password, 10);
-  user = await User.create({ name, email: normalized, passwordHash, platformRole, isActive: true });
+  user = await User.create({
+    name,
+    email: normalized,
+    passwordHash,
+    platformRole,
+    isActive: true,
+    mustChangePassword,
+  });
   return { user, created: true };
 };
 
@@ -41,6 +57,10 @@ const ensureCompanyDefaults = async (companyId) => {
 };
 
 const run = async () => {
+  // Seeding creates accounts with known credentials; never allow it in production.
+  if (env.nodeEnv === 'production') {
+    throw new Error('Refusing to run the seed script with NODE_ENV=production.');
+  }
   await connectDB();
 
   const sa = await upsertUser({
@@ -48,6 +68,7 @@ const run = async () => {
     email: env.seed.superAdminEmail,
     password: env.seed.superAdminPassword,
     platformRole: 'SUPER_ADMIN',
+    mustChangePassword: true,
   });
   console.log(`${sa.created ? 'Created' : 'Found'} super admin: ${sa.user.email}`);
 
@@ -75,6 +96,7 @@ const run = async () => {
       email: env.seed.companyOwnerEmail,
       password: env.seed.companyOwnerPassword,
       platformRole: 'USER',
+      mustChangePassword: true,
     });
     console.log(`${owner.created ? 'Created' : 'Found'} company owner user: ${owner.user.email}`);
 

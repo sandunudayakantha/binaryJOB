@@ -17,6 +17,10 @@ export const authenticate = asyncHandler(async (req, res, next) => {
 
   const user = await User.findById(payload.sub);
   if (!user || !user.isActive) throw new ApiError(401, 'User not found or inactive', 'UNAUTHORIZED');
+  // Reject tokens issued before the most recent password change/reset.
+  if ((payload.ver || 0) !== (user.tokenVersion || 0)) {
+    throw new ApiError(401, 'Session expired', 'SESSION_EXPIRED');
+  }
   req.user = user;
   next();
 });
@@ -24,6 +28,9 @@ export const authenticate = asyncHandler(async (req, res, next) => {
 export const requireSuperAdmin = (req, res, next) => {
   if (req.user?.platformRole !== 'SUPER_ADMIN') {
     return next(new ApiError(403, 'Super admin access required', 'FORBIDDEN'));
+  }
+  if (req.user?.mustChangePassword) {
+    return next(new ApiError(403, 'You must change your password before continuing', 'PASSWORD_CHANGE_REQUIRED'));
   }
   next();
 };

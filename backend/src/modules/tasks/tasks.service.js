@@ -4,8 +4,10 @@ import { TaskState } from '../../models/TaskState.js';
 import { TaskActivity } from '../../models/TaskActivity.js';
 import { ProjectMember } from '../../models/ProjectMember.js';
 import { Project } from '../../models/Project.js';
-import { uploadTaskImages } from '../../utils/cloudinaryUpload.js';
+import { uploadTaskImages, deleteTaskAttachments } from '../../utils/cloudinaryUpload.js';
 import { notifyTaskAssigned, notifyAdminsOfTaskChange } from '../notifications/notifications.service.js';
+import { escapeRegex, MAX_SEARCH_LENGTH } from '../../utils/escapeRegex.js';
+import { getPagination } from '../../utils/pagination.js';
 
 const ensureProjectInCompany = async (companyId, projectId) => {
   const project = await Project.findOne({ _id: projectId, companyId });
@@ -110,16 +112,22 @@ export const listTasks = async (companyId, projectId, query = {}) => {
     filter.plannedDate = { $gte: d, $lt: next };
   }
   if (query.search) {
+    // Escape user input before building the regex (prevents ReDoS/pattern injection)
+    // and cap its length.
+    const term = escapeRegex(String(query.search).slice(0, MAX_SEARCH_LENGTH));
     filter.$or = [
-      { title: { $regex: query.search, $options: 'i' } },
-      { description: { $regex: query.search, $options: 'i' } },
+      { title: { $regex: term, $options: 'i' } },
+      { description: { $regex: term, $options: 'i' } },
     ];
   }
+  const { limit, skip } = getPagination(query, { defaultLimit: 500, maxLimit: 1000 });
   return Task.find(filter)
     .populate('stateId')
     .populate('assignees', 'name email avatarUrl')
     .populate('createdBy', 'name email')
-    .sort({ plannedDate: 1, order: 1, createdAt: -1 });
+    .sort({ plannedDate: 1, order: 1, createdAt: -1 })
+    .skip(skip)
+    .limit(limit);
 };
 
 export const getTask = async (companyId, taskId) => {
@@ -307,8 +315,11 @@ export const deleteTask = async (companyId, taskId, actorUser, { permissions = [
   }
 
   const snapshot = { _id: task._id, title: task.title, projectId: task.projectId };
+  const attachments = [...(task.attachments || [])];
   await TaskActivity.deleteMany({ companyId, taskId: task._id });
   await task.deleteOne();
+  // Best-effort cleanup of stored files so deleted tasks do not leave public assets behind.
+  await deleteTaskAttachments(attachments);
 
   await notifyAdminsOfTaskChange({
     companyId,
@@ -328,9 +339,12 @@ export const listMyTasks = async (companyId, userId, query = {}) => {
     const next = new Date(d); next.setDate(next.getDate() + 1);
     filter.plannedDate = { $gte: d, $lt: next };
   }
+  const { limit, skip } = getPagination(query, { defaultLimit: 500, maxLimit: 1000 });
   return Task.find(filter)
     .populate('stateId')
     .populate('projectId', 'name key')
     .populate('assignees', 'name email')
-    .sort({ plannedDate: 1, dueDate: 1, createdAt: -1 });
+    .sort({ plannedDate: 1, dueDate: 1, createdAt: -1 })
+    .skip(skip)
+    .limit(limit);
 };

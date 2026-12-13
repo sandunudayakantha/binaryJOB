@@ -17,5 +17,13 @@ const schema = new mongoose.Schema(
 );
 
 schema.index({ status: 1, targetType: 1, createdAt: -1 });
+// Only one pending request per user/target may exist at a time. Concurrent
+// forgot-password submissions then collapse into a single admin action.
+schema.index(
+  { userId: 1, targetType: 1 },
+  { unique: true, partialFilterExpression: { status: 'PENDING' } }
+);
+// Age out old requests/resolutions so the collection does not grow forever.
+schema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
 
 export const PasswordResetRequest = mongoose.model('PasswordResetRequest', schema);
