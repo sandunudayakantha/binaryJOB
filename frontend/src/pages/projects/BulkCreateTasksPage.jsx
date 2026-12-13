@@ -9,7 +9,7 @@ import { PageHeader } from '../../components/molecules/PageHeader.jsx';
 import { Card } from '../../components/atoms/Card.jsx';
 import { Button } from '../../components/atoms/Button.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { BulkCreatePageSkeleton } from '../../components/molecules/Skeletons.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 
@@ -76,7 +76,7 @@ export function BulkCreateTasksPage() {
     navigate(`/c/${companyId}/projects/${projectId}`);
   };
 
-  if (projectQ.isLoading) return <LoadingScreen />;
+  if (projectQ.isLoading) return <BulkCreatePageSkeleton />;
 
   return (
     <div>

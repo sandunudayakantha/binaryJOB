@@ -11,7 +11,7 @@ import { Badge } from '../../components/atoms/Badge.jsx';
 import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { TablePageSkeleton } from '../../components/molecules/Skeletons.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 
@@ -59,7 +59,7 @@ export function WorkflowPage() {
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to update state'),
   });
 
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <TablePageSkeleton rows={5} columns={5} />;
   const states = data?.data || [];
 
   const moveState = (index, direction) => {

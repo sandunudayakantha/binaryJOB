@@ -15,6 +15,7 @@ import rolesRoutes from './modules/roles/roles.routes.js';
 import taskStatesRoutes from './modules/taskStates/taskStates.routes.js';
 import projectsRoutes from './modules/projects/projects.routes.js';
 import tasksRoutes from './modules/tasks/tasks.routes.js';
+import notificationsRoutes from './modules/notifications/notifications.routes.js';
 import companiesRoutes from './modules/companies/companies.routes.js';
 
 export const createApp = () => {
@@ -47,6 +48,7 @@ export const createApp = () => {
   app.use('/api/v1/platform', platformRoutes);
 
   // Company-scoped routes
+  app.use('/api/v1/companies/:companyId/notifications', notificationsRoutes);
   app.use('/api/v1/companies/:companyId', companiesRoutes);
   app.use('/api/v1/companies/:companyId/members', membersRoutes);
   app.use('/api/v1/companies/:companyId/roles', rolesRoutes);

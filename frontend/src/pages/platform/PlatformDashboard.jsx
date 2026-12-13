@@ -11,7 +11,8 @@ import { Button } from '../../components/atoms/Button.jsx';
 import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { PlatformDashboardSkeleton } from '../../components/molecules/Skeletons.jsx';
+import { Skeleton } from '../../components/atoms/Skeleton.jsx';
 
 export function PlatformDashboard() {
   const qc = useQueryClient();
@@ -43,7 +44,7 @@ export function PlatformDashboard() {
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed'),
   });
 
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <PlatformDashboardSkeleton />;
 
   const resetRequests = requestsQ.data?.data || [];
 
@@ -66,7 +67,17 @@ export function PlatformDashboard() {
           <Badge className={resetRequests.length ? 'bg-amber-100 text-amber-800 border-amber-200' : ''}>{resetRequests.length} pending</Badge>
         </div>
         <div className="space-y-2">
-          {resetRequests.map((r) => (
+          {requestsQ.isLoading ? (
+            Array.from({ length: 2 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 rounded-xl border border-white/60 bg-white/40 px-3 py-3">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-4 w-40 max-w-full" />
+                  <Skeleton className="h-3 w-56 max-w-full" />
+                </div>
+                <Skeleton className="h-8 w-28 shrink-0 rounded-full" />
+              </div>
+            ))
+          ) : resetRequests.map((r) => (
             <div key={r._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-white/70 bg-white/55 px-3 py-3">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-slate-900 truncate">{r.name || r.userId?.name || r.email}</div>
@@ -84,7 +95,7 @@ export function PlatformDashboard() {
               </div>
             </div>
           ))}
-          {!resetRequests.length && <p className="text-sm text-slate-500">No pending reset requests.</p>}
+          {!requestsQ.isLoading && !resetRequests.length && <p className="text-sm text-slate-500">No pending reset requests.</p>}
         </div>
       </Card>
 

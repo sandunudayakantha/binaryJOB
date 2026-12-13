@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react';
@@ -16,13 +17,16 @@ export function LoginPage() {
   const [mode, setMode] = useState('login'); // login | forgot
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
 
   const onSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       const res = await login(form);
-      toast.success('Welcome back');
+      setSignedIn(true);
+      // Let the success animation play before entering the workspace.
+      await new Promise((resolve) => setTimeout(resolve, 1200));
       const user = res.data.user;
       const memberships = res.data.memberships || [];
       if (user.platformRole === 'SUPER_ADMIN') {
@@ -56,9 +60,6 @@ export function LoginPage() {
 
   return (
     <div>
-      <div className="mb-8 flex justify-center">
-        <div className="h-14 w-14 rounded-2xl bg-blue-600 shadow-lg shadow-blue-200 flex items-center justify-center text-white font-bold text-xl">B</div>
-      </div>
       <h2 className="text-2xl font-bold text-slate-900 text-center">
         {mode === 'login' ? 'Welcome back' : 'Reset password'}
       </h2>
@@ -114,6 +115,36 @@ export function LoginPage() {
       <p className="mt-8 text-center text-xs text-slate-400">
         Multi-company task management. Secure access by role.
       </p>
+
+      {signedIn && createPortal(
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" role="status" aria-live="polite">
+          <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-[3px]" />
+          <div className="action-pop relative w-full max-w-sm rounded-3xl border border-white/70 bg-white/85 p-8 text-center shadow-[0_30px_80px_rgba(15,23,42,0.22)] backdrop-blur-2xl">
+            <span className="relative mx-auto flex h-20 w-20 items-center justify-center">
+              <span className="absolute inset-0 rounded-full bg-emerald-100" />
+              <span className="action-ring absolute inset-0 rounded-full border border-emerald-300/70" />
+              <svg
+                viewBox="0 0 52 52"
+                className="relative h-10 w-10 text-emerald-600"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path className="action-check" d="M14 27l8 8 16-17" />
+              </svg>
+            </span>
+            <h3 className="mt-5 text-lg font-semibold tracking-tight text-slate-900">Welcome back</h3>
+            <p className="mt-1.5 text-sm text-slate-600">Taking you to your workspace…</p>
+            <div className="mx-auto mt-5 h-1.5 w-44 overflow-hidden rounded-full bg-emerald-100">
+              <div className="auth-redirect-bar rounded-full bg-emerald-500" />
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
 import { Textarea } from '../../components/atoms/Textarea.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { CardsPageSkeleton } from '../../components/molecules/Skeletons.jsx';
 import { EmptyState } from '../../components/molecules/EmptyState.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
@@ -31,7 +31,7 @@ export function ProjectsPage() {
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to create project'),
   });
 
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <CardsPageSkeleton />;
   const projects = data?.data || [];
 
   return (

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { projectsApi } from '../../api/projects.api.js';
@@ -16,15 +16,54 @@ import { Input } from '../../components/atoms/Input.jsx';
 import { DatePicker } from '../../components/atoms/DatePicker.jsx';
 import { Select } from '../../components/atoms/Select.jsx';
 import { Textarea } from '../../components/atoms/Textarea.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import {
+  ProjectDetailPageSkeleton,
+  ProjectBoardSkeleton,
+  TaskDetailSkeleton,
+} from '../../components/molecules/Skeletons.jsx';
 import { EmptyState } from '../../components/molecules/EmptyState.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 import { Paperclip, UserPlus, ImagePlus, GripVertical, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
+const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
+
+/**
+ * Position a floating preview panel next to its trigger, always keeping the
+ * whole panel inside the viewport (even when the trigger is near the bottom).
+ */
+const getAnchoredPanelPosition = ({ anchorEl, panelWidth, panelHeight, gap = 14, margin = 12 }) => {
+  const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const width = Math.min(panelWidth, viewportW - margin * 2);
+  const maxHeight = viewportH - margin * 2;
+  const height = Math.min(panelHeight || 320, maxHeight);
+  const rect = anchorEl?.getBoundingClientRect?.();
+
+  if (!rect) {
+    return {
+      side: 'right',
+      top: clamp((viewportH - height) / 2, margin, viewportH - height - margin),
+      left: clamp(viewportW - width - margin, margin, viewportW - width - margin),
+      width,
+      maxHeight,
+    };
+  }
+
+  const spaceRight = viewportW - rect.right - gap - margin;
+  const spaceLeft = rect.left - gap - margin;
+  const side = spaceRight >= width || spaceRight >= spaceLeft ? 'right' : 'left';
+  const rawLeft = side === 'right' ? rect.right + gap : rect.left - gap - width;
+  const left = clamp(rawLeft, margin, viewportW - width - margin);
+  const top = clamp(rect.top + rect.height / 2 - height / 2, margin, viewportH - height - margin);
+
+  return { side, top, left, width, maxHeight };
+};
+
 export function ProjectDetailPage() {
   const { companyId, projectId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
   const { user, permissions } = useAuth();
   const canCreateTask = hasPermission(permissions, 'tasks:create');
@@ -54,10 +93,15 @@ export function ProjectDetailPage() {
   const [dragTaskId, setDragTaskId] = useState(null);
   const [dragOverStateId, setDragOverStateId] = useState(null);
   const [confirmDeleteTask, setConfirmDeleteTask] = useState(null);
-  const [attachmentPreview, setAttachmentPreview] = useState(null); // { task, index, side, top, left, pinned }
-  const [assigneePreview, setAssigneePreview] = useState(null); // { task, side, top, left, pinned }
+  const [attachmentPreview, setAttachmentPreview] = useState(null); // { task, index, anchorEl, pinned }
+  const [assigneePreview, setAssigneePreview] = useState(null); // { task, anchorEl, pinned }
   const [imageEditor, setImageEditor] = useState({ open: false, files: [], target: null }); // target: { type: 'task', taskId } | { type: 'form' }
   const [fileDragOverTaskId, setFileDragOverTaskId] = useState(null);
+  const attachmentPanelRef = useRef(null);
+  const [attachmentPanelHeight, setAttachmentPanelHeight] = useState(420);
+  const assigneePanelRef = useRef(null);
+  const [assigneePanelHeight, setAssigneePanelHeight] = useState(320);
+  const [, setPreviewRepositionTick] = useState(0);
 
   const projectQ = useQuery({ queryKey: ['project', companyId, projectId], queryFn: () => projectsApi.get(companyId, projectId) });
   const tasksQ = useQuery({ queryKey: ['tasks', companyId, projectId, filters], queryFn: () => tasksApi.list(companyId, projectId, { ...filters, plannedDate: filters.plannedDate || undefined, search: filters.search || undefined }) });
@@ -66,6 +110,49 @@ export function ProjectDetailPage() {
   const companyMembersQ = useQuery({ queryKey: ['members', companyId], queryFn: () => companyApi.listMembers(companyId) });
   const taskDetailQ = useQuery({ queryKey: ['task', companyId, selectedTask?._id], queryFn: () => tasksApi.get(companyId, selectedTask._id), enabled: !!selectedTask?._id });
   const projectsQ = useQuery({ queryKey: ['projects', companyId], queryFn: () => projectsApi.list(companyId) });
+
+  // Measure both previews so they can be clamped fully inside the viewport.
+  // offsetHeight is used (not getBoundingClientRect) because the entrance
+  // animation scales the panel and would otherwise leave a stale measurement.
+  useLayoutEffect(() => {
+    if (!attachmentPreview || !attachmentPanelRef.current) return undefined;
+    const el = attachmentPanelRef.current;
+    const update = () => setAttachmentPanelHeight(el.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [attachmentPreview?.task?._id, attachmentPreview?.index, attachmentPreview?.pinned]);
+
+  useLayoutEffect(() => {
+    if (!assigneePreview || !assigneePanelRef.current) return undefined;
+    const el = assigneePanelRef.current;
+    const update = () => setAssigneePanelHeight(el.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [assigneePreview?.task?._id, assigneePreview?.pinned]);
+
+  // Keep a pinned/hover preview attached to its trigger while the page scrolls.
+  useEffect(() => {
+    if (!attachmentPreview && !assigneePreview) return undefined;
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setPreviewRepositionTick((tick) => tick + 1);
+      });
+    };
+    window.addEventListener('resize', schedule);
+    document.addEventListener('scroll', schedule, true);
+    return () => {
+      window.removeEventListener('resize', schedule);
+      document.removeEventListener('scroll', schedule, true);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [attachmentPreview]);
 
   const createMut = useMutation({
     mutationFn: (payload) => tasksApi.create(companyId, projectId, payload),
@@ -103,7 +190,7 @@ export function ProjectDetailPage() {
   });
 
   const changeStateMut = useMutation({
-    mutationFn: ({ taskId, toStateId, note }) => tasksApi.changeState(companyId, taskId, { toStateId, note }),
+    mutationFn: ({ taskId, toStateId, note, silent }) => tasksApi.changeState(companyId, taskId, { toStateId, note, silent }),
     onMutate: async ({ taskId, toStateId }) => {
       const toState = states.find((s) => String(s._id) === String(toStateId));
       // Snapshot all task list caches for this project (all filters) so we can rollback on error.
@@ -213,6 +300,18 @@ export function ProjectDetailPage() {
   const project = projectQ.data?.data;
   const tasks = tasksQ.data?.data || [];
   const states = statesQ.data?.data || [];
+
+  // Deep link from a notification: ?task=<id> opens that task's detail modal.
+  useEffect(() => {
+    const focusTaskId = searchParams.get('task');
+    if (!focusTaskId) return;
+    const match = tasks.find((task) => String(task._id) === String(focusTaskId));
+    if (!match) return;
+    setSelectedTask(match);
+    const next = new URLSearchParams(searchParams);
+    next.delete('task');
+    setSearchParams(next, { replace: true });
+  }, [tasks, searchParams, setSearchParams]);
   const projectMembers = projectMembersQ.data?.data || [];
   const companyMembers = companyMembersQ.data?.data || [];
   const taskDetail = taskDetailQ.data?.data;
@@ -269,7 +368,7 @@ export function ProjectDetailPage() {
     changeStateMut.mutate({ taskId: task._id, toStateId: stateId, note: '', silent: true });
   };
 
-  if (projectQ.isLoading) return <LoadingScreen />;
+  if (projectQ.isLoading) return <ProjectDetailPageSkeleton />;
 
   return (
     <div>
@@ -329,7 +428,7 @@ export function ProjectDetailPage() {
         {!projectMembers.length && <span className="text-sm text-slate-500">No project members yet.</span>}
       </div>
 
-      {tasksQ.isLoading ? <LoadingScreen /> : tasks.length === 0 ? (
+      {tasksQ.isLoading ? <ProjectBoardSkeleton /> : tasks.length === 0 ? (
         <EmptyState title="No tasks found" description={canCreateTask ? "Create a task or adjust filters." : "No tasks found for the selected filters."} action={canCreateTask ? <Button onClick={() => setOpen(true)}>Create task</Button> : null} />
       ) : (
         <div className="grid gap-4 xl:grid-cols-4 lg:grid-cols-2">
@@ -451,19 +550,15 @@ export function ProjectDetailPage() {
                             className={`relative flex -space-x-2 ${task.assignees?.length ? 'cursor-pointer' : ''}`}
                             onMouseEnter={(e) => {
                               if (!task.assignees?.length) return;
-                              const r = e.currentTarget.getBoundingClientRect();
-                              const spaceRight = window.innerWidth - r.right;
-                              const side = spaceRight < 320 ? 'left' : 'right';
-                              setAssigneePreview((prev) => (prev?.pinned ? prev : { task, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: false }));
+                              const anchorEl = e.currentTarget;
+                              setAssigneePreview((prev) => (prev?.pinned ? prev : { task, anchorEl, pinned: false }));
                             }}
                             onMouseLeave={() => setAssigneePreview((prev) => (prev?.pinned ? prev : null))}
                             onClick={(e) => {
                               if (!task.assignees?.length) return;
                               e.stopPropagation();
-                              const r = e.currentTarget.getBoundingClientRect();
-                              const spaceRight = window.innerWidth - r.right;
-                              const side = spaceRight < 320 ? 'left' : 'right';
-                              setAssigneePreview((prev) => (prev?.task?._id === task._id && prev?.pinned ? null : { task, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: true }));
+                              const anchorEl = e.currentTarget;
+                              setAssigneePreview((prev) => (prev?.task?._id === task._id && prev?.pinned ? null : { task, anchorEl, pinned: true }));
                             }}
                           >
                             {(task.assignees || []).slice(0, 3).map((u) => (
@@ -482,16 +577,12 @@ export function ProjectDetailPage() {
                                 className="inline-flex items-center gap-1 rounded-full border border-white/70 bg-white/60 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-white/90 hover:text-blue-700 transition"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  const r = e.currentTarget.getBoundingClientRect();
-                                  const spaceRight = window.innerWidth - r.right;
-                                  const side = spaceRight < 360 ? 'left' : 'right';
-                                  setAttachmentPreview((prev) => (prev?.task?._id === task._id && prev?.pinned ? null : { task, index: 0, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: true }));
+                                  const anchorEl = e.currentTarget;
+                                  setAttachmentPreview((prev) => (prev?.task?._id === task._id && prev?.pinned ? null : { task, index: 0, anchorEl, pinned: true }));
                                 }}
                                 onMouseEnter={(e) => {
-                                  const r = e.currentTarget.getBoundingClientRect();
-                                  const spaceRight = window.innerWidth - r.right;
-                                  const side = spaceRight < 360 ? 'left' : 'right';
-                                  setAttachmentPreview((prev) => (prev?.pinned ? prev : { task, index: 0, side, top: r.top + r.height / 2, left: r.left + r.width / 2, pinned: false }));
+                                  const anchorEl = e.currentTarget;
+                                  setAttachmentPreview((prev) => (prev?.pinned ? prev : { task, index: 0, anchorEl, pinned: false }));
                                 }}
                                 onMouseLeave={() => setAttachmentPreview((prev) => (prev?.pinned ? prev : null))}
                                 title="View attachments"
@@ -752,7 +843,7 @@ export function ProjectDetailPage() {
 
 
       <Modal title={selectedTask?.title || 'Task'} open={!!selectedTask} onClose={() => { setSelectedTask(null); setNote(''); }} wide>
-        {taskDetailQ.isLoading ? <LoadingScreen compact className="py-8" /> : taskDetail && (
+        {taskDetailQ.isLoading ? <TaskDetailSkeleton /> : taskDetail && (
           <div className="space-y-4">
             {(() => {
               const task = taskDetail.task;
@@ -941,20 +1032,21 @@ export function ProjectDetailPage() {
         const t = assigneePreview.task;
         const names = (t?.assignees || []);
         if (!names.length) return null;
-        const side = assigneePreview.side === 'left' ? 'left' : 'right';
         const panelW = 280;
-        const margin = 12;
-        const top = Math.min(Math.max(90, (assigneePreview.top || 200) - 20), (typeof window !== 'undefined' ? window.innerHeight : 800) - 200);
-        let left = side === 'right' ? (assigneePreview.left || 0) + 18 : (assigneePreview.left || 0) - panelW - 18;
-        left = Math.min(Math.max(margin, left), (typeof window !== 'undefined' ? window.innerWidth : 1200) - panelW - margin);
+        const { side, top, left, width, maxHeight } = getAnchoredPanelPosition({
+          anchorEl: assigneePreview.anchorEl,
+          panelWidth: panelW,
+          panelHeight: assigneePanelHeight,
+        });
         return (
           <div className="fixed inset-0 z-[60]" style={{ pointerEvents: 'none' }}>
             {assigneePreview.pinned && (
               <div className="absolute inset-0" style={{ pointerEvents: 'auto', background: 'transparent' }} onClick={() => setAssigneePreview(null)} />
             )}
             <div
+              ref={assigneePanelRef}
               className="absolute"
-              style={{ top, left, width: panelW, pointerEvents: 'auto' }}
+              style={{ top, left, width, maxHeight, overflowY: 'auto', pointerEvents: 'auto' }}
               onMouseEnter={() => setAssigneePreview((p) => p ? { ...p } : p)}
               onMouseLeave={() => setAssigneePreview((p) => (p?.pinned ? p : null))}
             >
@@ -996,12 +1088,12 @@ export function ProjectDetailPage() {
         if (!att) return null;
         const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
         const src = att.url?.startsWith('http') ? att.url : `${base}${att.url}`;
-        const side = attachmentPreview.side === 'left' ? 'left' : 'right';
         const panelW = 340;
-        const margin = 12;
-        const top = Math.min(Math.max(90, (attachmentPreview.top || 200) - 40), window.innerHeight - 220);
-        let left = side === 'right' ? (attachmentPreview.left || 0) + 18 : (attachmentPreview.left || 0) - panelW - 18;
-        left = Math.min(Math.max(margin, left), window.innerWidth - panelW - margin);
+        const { side, top, left, width, maxHeight } = getAnchoredPanelPosition({
+          anchorEl: attachmentPreview.anchorEl,
+          panelWidth: panelW,
+          panelHeight: attachmentPanelHeight,
+        });
 
         return (
           <div className="fixed inset-0 z-[60]" style={{ pointerEvents: 'none' }}>
@@ -1013,8 +1105,9 @@ export function ProjectDetailPage() {
               />
             )}
             <div
+              ref={attachmentPanelRef}
               className="absolute"
-              style={{ top, left, width: panelW, pointerEvents: 'auto' }}
+              style={{ top, left, width, maxHeight, overflowY: 'auto', pointerEvents: 'auto' }}
               onMouseEnter={() => setAttachmentPreview((p) => p ? { ...p } : p)}
               onMouseLeave={() => setAttachmentPreview((p) => (p?.pinned ? p : null))}
             >

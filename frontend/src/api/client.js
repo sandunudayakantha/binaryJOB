@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_URL, TOKEN_KEY } from '../utils/constants.js';
+import { beginAction, endAction, failAction } from '../features/actionProgress/actionProgressStore.js';
 
 let accessToken = localStorage.getItem(TOKEN_KEY) || null;
 let onUnauth = null;
@@ -20,12 +21,21 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  // Track mutating requests that opt in with an actionLabel (create/edit/delete/upload).
+  // `actionSilent` lets background changes (e.g. drag/drop status) stay silent.
+  if (config.actionLabel && !config.actionSilent && !config._actionTracked) {
+    config._actionTracked = true;
+    beginAction(config.actionLabel);
+  }
   return config;
 });
 
 let refreshing = null;
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    if (res.config?._actionTracked) endAction(res.config);
+    return res;
+  },
   async (error) => {
     const original = error.config;
     const status = error?.response?.status;
@@ -47,6 +57,9 @@ api.interceptors.response.use(
         setAccessToken(null);
         if (onUnauth) onUnauth();
       }
+    }
+    if (original?._actionTracked) {
+      failAction(original, error?.response?.data?.message || error.message);
     }
     return Promise.reject(error);
   }

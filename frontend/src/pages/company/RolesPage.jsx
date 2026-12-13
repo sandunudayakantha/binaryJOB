@@ -10,7 +10,7 @@ import { Badge } from '../../components/atoms/Badge.jsx';
 import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { CardsPageSkeleton } from '../../components/molecules/Skeletons.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 import { PERMISSION_GROUPS, permissionLabel } from '../../utils/permissionCatalog.js';
@@ -39,7 +39,7 @@ export function RolesPage() {
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to update role'),
   });
 
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <CardsPageSkeleton />;
   const roles = data?.data || [];
 
   const togglePerm = (p) => setForm((f) => ({ ...f, permissions: f.permissions.includes(p) ? f.permissions.filter((x) => x !== p) : [...f.permissions, p] }));

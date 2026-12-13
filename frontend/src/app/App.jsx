@@ -16,7 +16,8 @@ import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage.jsx';
 import { BulkCreateTasksPage } from '../pages/projects/BulkCreateTasksPage.jsx';
 import { MyTasksPage } from '../pages/projects/MyTasksPage.jsx';
 import { ProfilePage } from '../pages/profile/ProfilePage.jsx';
-import { LoadingScreen } from '../components/molecules/LoadingScreen.jsx';
+import { AppShellSkeleton } from '../components/molecules/Skeletons.jsx';
+import { ActionProgressModal } from '../features/actionProgress/ActionProgressModal.jsx';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
@@ -24,21 +25,21 @@ const queryClient = new QueryClient({
 
 function Protected({ children }) {
   const { user, isLoading } = useAuth();
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <AppShellSkeleton />;
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }
 
 function SuperAdminOnly({ children }) {
   const { isSuperAdmin, isLoading } = useAuth();
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <AppShellSkeleton />;
   if (!isSuperAdmin) return <Navigate to="/" replace />;
   return children;
 }
 
 function HomeRedirect() {
   const { user, isSuperAdmin, memberships, activeCompanyId, isLoading } = useAuth();
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <AppShellSkeleton />;
   if (!user) return <Navigate to="/login" replace />;
   if (isSuperAdmin) return <Navigate to="/platform" replace />;
   const id = activeCompanyId || memberships[0]?.company?._id;
@@ -76,6 +77,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
+        <ActionProgressModal />
         <Toaster
           position="top-right"
           toastOptions={{

@@ -5,6 +5,7 @@ import { TaskActivity } from '../../models/TaskActivity.js';
 import { ProjectMember } from '../../models/ProjectMember.js';
 import { Project } from '../../models/Project.js';
 import { uploadTaskImages } from '../../utils/cloudinaryUpload.js';
+import { notifyTaskAssigned, notifyAdminsOfTaskChange } from '../notifications/notifications.service.js';
 
 const ensureProjectInCompany = async (companyId, projectId) => {
   const project = await Project.findOne({ _id: projectId, companyId });
@@ -20,8 +21,9 @@ const ensureAssigneesAreProjectMembers = async (companyId, projectId, assignees 
   }
 };
 
-export const createTask = async (companyId, projectId, actorUserId, payload, files = [], { permissions = [], isOwner = false } = {}) => {
-  await ensureProjectInCompany(companyId, projectId);
+export const createTask = async (companyId, projectId, actorUser, payload, files = [], { permissions = [], isOwner = false } = {}) => {
+  const actorUserId = actorUser._id;
+  const project = await ensureProjectInCompany(companyId, projectId);
   const hasWildcard = isOwner || permissions.includes('*');
   const canAssign = hasWildcard || permissions.includes('tasks:assign');
   const canAttach = hasWildcard || permissions.includes('tasks:attach');
@@ -76,6 +78,21 @@ export const createTask = async (companyId, projectId, actorUserId, payload, fil
   await TaskActivity.create({
     companyId, projectId, taskId: task._id, actorId: actorUserId, type: 'CREATED',
     note: 'Task created', meta: { title: task.title },
+  });
+
+  await notifyTaskAssigned({
+    companyId,
+    task,
+    actor: actorUser,
+    assigneeIds: task.assignees,
+    projectName: project.name,
+  });
+  await notifyAdminsOfTaskChange({
+    companyId,
+    task,
+    actor: actorUser,
+    action: 'created',
+    projectName: project.name,
   });
 
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
@@ -142,6 +159,8 @@ export const updateTask = async (companyId, taskId, actorUser, payload, { permis
     }
   }
 
+  const previousAssigneeIds = (task.assignees || []).map((id) => String(id));
+
   if (payload.assignees !== undefined) {
     await ensureAssigneesAreProjectMembers(companyId, task.projectId, payload.assignees);
     task.assignees = payload.assignees;
@@ -154,9 +173,26 @@ export const updateTask = async (companyId, taskId, actorUser, payload, { permis
   if (payload.tags) task.tags = payload.tags;
   await task.save();
 
+  const changedFields = ['title', 'description', 'priority', 'plannedDate', 'dueDate', 'tags']
+    .filter((key) => payload[key] !== undefined);
+  const assigneesChanged = payload.assignees !== undefined;
+  const onlyAssigneesChanged = assigneesChanged && changedFields.length === 0;
+
   await TaskActivity.create({
-    companyId, projectId: task.projectId, taskId: task._id, actorId: actorUser._id, type: 'UPDATED', note: 'Task updated',
+    companyId,
+    projectId: task.projectId,
+    taskId: task._id,
+    actorId: actorUser._id,
+    type: onlyAssigneesChanged ? 'ASSIGNED' : 'UPDATED',
+    note: onlyAssigneesChanged ? 'Assignees updated' : 'Task updated',
+    meta: { changedFields, assigneesChanged },
   });
+
+  const newlyAssigned = (task.assignees || [])
+    .filter((id) => !previousAssigneeIds.includes(String(id)));
+
+  await notifyTaskAssigned({ companyId, task, actor: actorUser, assigneeIds: newlyAssigned });
+  await notifyAdminsOfTaskChange({ companyId, task, actor: actorUser, action: 'updated' });
 
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
 };
@@ -191,6 +227,14 @@ export const changeTaskState = async (companyId, taskId, actorUser, { toStateId,
     note: note || '',
   });
 
+  await notifyAdminsOfTaskChange({
+    companyId,
+    task,
+    actor: actorUser,
+    action: 'state',
+    detail: `"${task.title}" moved to "${toState.name}".`,
+  });
+
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
 };
 
@@ -207,10 +251,21 @@ export const addNote = async (companyId, taskId, actorUser, note, { permissions 
   const activity = await TaskActivity.create({
     companyId, projectId: task.projectId, taskId: task._id, actorId: actorUser._id, type: 'NOTE_ADDED', note,
   });
+
+  const preview = note.length > 90 ? `${note.slice(0, 90)}…` : note;
+  await notifyAdminsOfTaskChange({
+    companyId,
+    task,
+    actor: actorUser,
+    action: 'note',
+    detail: `${preview} — on "${task.title}"`,
+  });
+
   return activity;
 };
 
-export const addAttachments = async (companyId, taskId, actorUserId, files = []) => {
+export const addAttachments = async (companyId, taskId, actorUser, files = []) => {
+  const actorUserId = actorUser._id;
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
   const uploaded = await uploadTaskImages(files || [], { companyId, projectId: task.projectId, taskId: task._id });
@@ -231,6 +286,13 @@ export const addAttachments = async (companyId, taskId, actorUserId, files = [])
       companyId, projectId: task.projectId, taskId: task._id, actorId: actorUserId,
       type: 'ATTACHMENT_ADDED', note: `${attachments.length} attachment(s) added`,
     });
+    await notifyAdminsOfTaskChange({
+      companyId,
+      task,
+      actor: actorUser,
+      action: 'attachment',
+      detail: `${attachments.length} attachment${attachments.length === 1 ? '' : 's'} added to "${task.title}".`,
+    });
   }
   return Task.findById(task._id).populate('stateId').populate('assignees', 'name email avatarUrl');
 };
@@ -244,8 +306,18 @@ export const deleteTask = async (companyId, taskId, actorUser, { permissions = [
     throw new ApiError(403, 'You do not have permission to delete this task', 'FORBIDDEN_TASK_DELETE');
   }
 
+  const snapshot = { _id: task._id, title: task.title, projectId: task.projectId };
   await TaskActivity.deleteMany({ companyId, taskId: task._id });
   await task.deleteOne();
+
+  await notifyAdminsOfTaskChange({
+    companyId,
+    task: snapshot,
+    actor: actorUser,
+    action: 'deleted',
+    detail: `Deleted "${snapshot.title}".`,
+  });
+
   return { deleted: true, taskId: String(taskId) };
 };
 

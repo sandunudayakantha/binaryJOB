@@ -9,7 +9,7 @@ import { Badge } from '../../components/atoms/Badge.jsx';
 import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { TablePageSkeleton } from '../../components/molecules/Skeletons.jsx';
 
 const emptyForm = {
   name: '', slug: '', contactEmail: '',
@@ -60,7 +60,7 @@ export function CompaniesPage() {
     }
   };
 
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <TablePageSkeleton rows={6} columns={5} />;
 
   return (
     <div>

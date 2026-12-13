@@ -12,7 +12,7 @@ import { Modal } from '../../components/organisms/Modal.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
 import { Input } from '../../components/atoms/Input.jsx';
 import { Select } from '../../components/atoms/Select.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { TablePageSkeleton } from '../../components/molecules/Skeletons.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 import { ALL_PERMISSION_KEYS, PERMISSION_GROUPS } from '../../utils/permissionCatalog.js';
@@ -72,7 +72,7 @@ export function MembersPage() {
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed'),
   });
 
-  if (membersQ.isLoading || rolesQ.isLoading) return <LoadingScreen />;
+  if (membersQ.isLoading || rolesQ.isLoading) return <TablePageSkeleton rows={6} columns={5} />;
   const members = membersQ.data?.data || [];
   const roles = rolesQ.data?.data || [];
 

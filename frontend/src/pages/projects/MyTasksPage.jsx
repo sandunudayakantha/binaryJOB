@@ -10,7 +10,8 @@ import { Badge } from '../../components/atoms/Badge.jsx';
 import { DatePicker } from '../../components/atoms/DatePicker.jsx';
 import { Select } from '../../components/atoms/Select.jsx';
 import { FormField } from '../../components/molecules/FormField.jsx';
-import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
+import { MyTasksPageSkeleton } from '../../components/molecules/Skeletons.jsx';
+import { Skeleton } from '../../components/atoms/Skeleton.jsx';
 import { EmptyState } from '../../components/molecules/EmptyState.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
@@ -54,7 +55,7 @@ export function MyTasksPage() {
     return Array.from(map.entries());
   }, [tasks]);
 
-  if (tasksQ.isLoading) return <LoadingScreen />;
+  if (tasksQ.isLoading) return <MyTasksPageSkeleton />;
 
   return (
     <div>
@@ -146,7 +147,13 @@ export function MyTasksPage() {
                 </div>
 
                 <div className="space-y-3 max-h-[calc(100vh-12rem)] overflow-y-auto pr-1">
-                  {taskDetailQ.isLoading && <div className="text-[11px] text-slate-400">Loading full details...</div>}
+                  {taskDetailQ.isLoading && (
+                    <div className="space-y-2">
+                      <Skeleton className="h-3.5 w-3/4" />
+                      <Skeleton className="h-3.5 w-full" />
+                      <Skeleton className="h-3.5 w-2/3" />
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-2">
                     {task?.stateId?.name && <Badge color={task.stateId?.color}>{task.stateId.name}</Badge>}
@@ -210,7 +217,7 @@ export function MyTasksPage() {
                           </div>
                         ))}
                       </div>
-                    ) : <div className="text-xs text-slate-500">{taskDetailQ.isLoading ? 'Loading...' : 'No activity yet.'}</div>}
+                    ) : <div className="text-xs text-slate-500">{taskDetailQ.isLoading ? 'Loading activity…' : 'No activity yet.'}</div>}
                   </div>
 
                   {taskDetailQ.isError && <div className="text-xs text-red-600">Failed to load full task details.</div>}

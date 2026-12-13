@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
 import { Select } from '../atoms/Select.jsx';
+import { NotificationsMenu } from './NotificationsMenu.jsx';
 
 export function Topbar({ title }) {
   const { user, isSuperAdmin, memberships, activeCompanyId, setActiveCompanyId, permissions, activeMembership } = useAuth();
@@ -13,7 +14,7 @@ export function Topbar({ title }) {
     hasPermission(permissions, ['company:switch', 'company:update']);
 
   return (
-    <header className="mx-3 mt-3 mb-0 flex h-[76px] items-center justify-between rounded-2xl border border-white/20 bg-white/[0.04] px-5 sm:px-6 shadow-[0_4px_14px_rgba(59,130,246,0.02)] backdrop-blur-xl">
+    <header className="relative z-40 mx-3 mt-3 mb-0 flex h-[76px] items-center justify-between rounded-2xl border border-white/20 bg-white/[0.04] px-5 sm:px-6 shadow-[0_4px_14px_rgba(59,130,246,0.02)] backdrop-blur-xl">
       <div>
         <h2 className="text-xl font-semibold text-slate-900">{title || 'Dashboard'}</h2>
         <p className="text-xs text-slate-500 mt-0.5">Manage your workspace with clarity</p>
@@ -32,6 +33,7 @@ export function Topbar({ title }) {
             </Select>
           </div>
         )}
+        <NotificationsMenu />
         <Link
           to="/profile"
           className="flex items-center gap-3 rounded-2xl border border-transparent px-2 py-1 transition hover:border-white/60 hover:bg-white/40"

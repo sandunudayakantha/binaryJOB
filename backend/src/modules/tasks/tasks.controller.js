@@ -16,7 +16,7 @@ const parseBody = (body) => {
 
 export const createTask = asyncHandler(async (req, res) => {
   const payload = parseBody(req.body);
-  const data = await service.createTask(req.company._id, req.params.projectId, req.user._id, payload, req.files || [], {
+  const data = await service.createTask(req.company._id, req.params.projectId, req.user, payload, req.files || [], {
     permissions: req.permissions || [],
     isOwner: !!req.membership?.isOwner,
   });
@@ -58,7 +58,7 @@ export const addNote = asyncHandler(async (req, res) => {
 });
 
 export const addAttachments = asyncHandler(async (req, res) => {
-  const data = await service.addAttachments(req.company._id, req.params.taskId, req.user._id, req.files || []);
+  const data = await service.addAttachments(req.company._id, req.params.taskId, req.user, req.files || []);
   res.json(new ApiResponse({ message: 'Attachments uploaded', data }));
 });
 
