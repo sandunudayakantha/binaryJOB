@@ -15,16 +15,9 @@ import { Select } from '../../components/atoms/Select.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
+import { ALL_PERMISSION_KEYS, PERMISSION_GROUPS } from '../../utils/permissionCatalog.js';
 
-const PERM_GROUPS = [
-  { title: 'Company', items: ['company:switch'] },
-  { title: 'Members', items: ['members:read','members:invite','members:update','members:remove'] },
-  { title: 'Roles', items: ['roles:read','roles:write'] },
-  { title: 'Workflow', items: ['workflow:read','workflow:write'] },
-  { title: 'Projects', items: ['projects:read','projects:create','projects:update','projects:delete'] },
-  { title: 'Tasks', items: ['tasks:read','tasks:create','tasks:update','tasks:assign','tasks:change_state','tasks:comment'] },
-];
-const ALL_PERMS = PERM_GROUPS.flatMap((g) => g.items);
+const ALL_PERMS = ALL_PERMISSION_KEYS;
 
 export function MembersPage() {
   const { companyId } = useParams();
@@ -56,7 +49,7 @@ export function MembersPage() {
 
   const updateMut = useMutation({
     mutationFn: ({ memberId, payload }) => companyApi.updateMember(companyId, memberId, payload),
-    onSuccess: () => { toast.success('Member updated'); qc.invalidateQueries({ queryKey: ['members', companyId] }); setAccessOpen(false); setEditingMember(null); },
+    onSuccess: () => { toast.success('Member updated'); qc.invalidateQueries({ queryKey: ['members', companyId] }); qc.invalidateQueries({ queryKey: ['me'] }); setAccessOpen(false); setEditingMember(null); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to update member'),
   });
 
@@ -275,19 +268,26 @@ export function MembersPage() {
               </Select>
             </FormField>
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
-              Tip for normal users: give <b>projects:read</b>, <b>tasks:read</b>, <b>tasks:change_state</b> (and optionally <b>tasks:comment</b>). Add <b>company:switch</b> only if they should switch companies from the top bar.
+              Tip for normal users: give <b>projects:read</b>, <b>tasks:read</b>, <b>tasks:change_state</b> (and optionally <b>tasks:comment</b>, <b>tasks:attach</b>). Leave <b>tasks:manage</b> off so status and notes only work on tasks assigned to them, and leave <b>tasks:update</b> off if other tasks should stay view-only.
             </div>
             <div className="space-y-4">
-              {PERM_GROUPS.map((group) => (
-                <div key={group.title}>
-                  <div className="mb-2 text-sm font-medium text-slate-800">{group.title}</div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {group.items.map((p) => {
-                      const checked = effectivePerms(editingMember, accessForm).includes(p);
+              {PERMISSION_GROUPS.map((group) => (
+                <div key={group.title} className="rounded-2xl border border-white/70 bg-white/35 p-3">
+                  <div className="mb-2">
+                    <div className="text-sm font-medium text-slate-800">{group.title}</div>
+                    <p className="text-[11px] text-slate-500">{group.description}</p>
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {group.items.map((item) => {
+                      const checked = effectivePerms(editingMember, accessForm).includes(item.key);
                       return (
-                        <label key={p} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                          <input type="checkbox" checked={checked} onChange={() => toggleAccessPerm(p)} />
-                          <span className="text-slate-700">{p}</span>
+                        <label key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white/45 px-3 py-2 text-sm">
+                          <input type="checkbox" className="mt-0.5" checked={checked} onChange={() => toggleAccessPerm(item.key)} />
+                          <span className="min-w-0">
+                            <span className="block font-medium text-slate-800">{item.label}</span>
+                            <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{item.description}</span>
+                            <code className="mt-1 block truncate text-[10px] text-slate-400">{item.key}</code>
+                          </span>
                         </label>
                       );
                     })}

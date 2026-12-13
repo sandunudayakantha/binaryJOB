@@ -14,13 +14,26 @@ export const PERMISSIONS = {
   PROJECTS_CREATE: 'projects:create',
   PROJECTS_UPDATE: 'projects:update',
   PROJECTS_DELETE: 'projects:delete',
+  PROJECTS_MEMBERS: 'projects:members',
   TASKS_READ: 'tasks:read',
   TASKS_CREATE: 'tasks:create',
   TASKS_UPDATE: 'tasks:update',
   TASKS_ASSIGN: 'tasks:assign',
   TASKS_CHANGE_STATE: 'tasks:change_state',
   TASKS_COMMENT: 'tasks:comment',
+  TASKS_ATTACH: 'tasks:attach',
+  TASKS_DELETE: 'tasks:delete',
+  TASKS_MANAGE: 'tasks:manage',
 };
+
+// Permissions introduced after the initial release. Used to upgrade existing
+// system roles once so admins keep access to the newly split project actions.
+export const NEW_PERMISSIONS = [
+  PERMISSIONS.PROJECTS_MEMBERS,
+  PERMISSIONS.TASKS_ATTACH,
+  PERMISSIONS.TASKS_DELETE,
+  PERMISSIONS.TASKS_MANAGE,
+];
 
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS);
 

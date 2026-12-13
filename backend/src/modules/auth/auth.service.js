@@ -39,6 +39,7 @@ export const login = async ({ email, password }) => {
         role: m.roleId,
         isOwner: m.isOwner,
         status: m.status,
+        permissionOverrides: m.permissionOverrides || { grant: [], revoke: [] },
       })),
     ...tokens,
   };
@@ -73,6 +74,7 @@ export const me = async (userId) => {
         role: m.roleId,
         isOwner: m.isOwner,
         status: m.status,
+        permissionOverrides: m.permissionOverrides || { grant: [], revoke: [] },
       })),
   };
 };

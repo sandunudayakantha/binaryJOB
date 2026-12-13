@@ -8,6 +8,9 @@ const roleSchema = new mongoose.Schema(
     description: { type: String, default: '' },
     permissions: [{ type: String }],
     isSystem: { type: Boolean, default: false },
+    // Bumped when new permission strings are introduced so existing roles can
+    // be upgraded once without overriding later admin changes.
+    permissionsVersion: { type: Number, default: 3 },
   },
   { timestamps: true }
 );

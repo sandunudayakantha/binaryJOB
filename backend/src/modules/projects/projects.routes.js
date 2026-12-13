@@ -18,9 +18,9 @@ router.patch('/:projectId', validate(updateProjectSchema), requireProjectAccess(
 router.delete('/:projectId', validate(projectParamSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_DELETE), controller.deleteProject);
 
 router.get('/:projectId/members', validate(projectParamSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_READ), controller.listProjectMembers);
-router.post('/:projectId/members', validate(addProjectMemberSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_UPDATE), controller.addProjectMember);
-router.patch('/:projectId/members/:userId', validate(updateProjectMemberSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_UPDATE), controller.updateProjectMember);
+router.post('/:projectId/members', validate(addProjectMemberSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_MEMBERS), controller.addProjectMember);
+router.patch('/:projectId/members/:userId', validate(updateProjectMemberSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_MEMBERS), controller.updateProjectMember);
 const removeMemberSchema = z.object({ params: z.object({ companyId: z.string().min(1), projectId: z.string().min(1), userId: z.string().min(1) }) });
-router.delete('/:projectId/members/:userId', validate(removeMemberSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_UPDATE), controller.removeProjectMember);
+router.delete('/:projectId/members/:userId', validate(removeMemberSchema), requireProjectAccess(), requirePermission(PERMISSIONS.PROJECTS_MEMBERS), controller.removeProjectMember);
 
 export default router;

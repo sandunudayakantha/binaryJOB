@@ -20,8 +20,19 @@ const ensureAssigneesAreProjectMembers = async (companyId, projectId, assignees 
   }
 };
 
-export const createTask = async (companyId, projectId, actorUserId, payload, files = []) => {
+export const createTask = async (companyId, projectId, actorUserId, payload, files = [], { permissions = [], isOwner = false } = {}) => {
   await ensureProjectInCompany(companyId, projectId);
+  const hasWildcard = isOwner || permissions.includes('*');
+  const canAssign = hasWildcard || permissions.includes('tasks:assign');
+  const canAttach = hasWildcard || permissions.includes('tasks:attach');
+
+  if ((payload.assignees || []).length && !canAssign) {
+    throw new ApiError(403, 'You do not have permission to assign members to tasks', 'FORBIDDEN_TASK_ASSIGN');
+  }
+  if ((files || []).length && !canAttach) {
+    throw new ApiError(403, 'You do not have permission to attach images to tasks', 'FORBIDDEN_TASK_ATTACH');
+  }
+
   let stateId = payload.stateId;
   if (!stateId) {
     const def = await TaskState.findOne({ companyId, isDefault: true }) || await TaskState.findOne({ companyId }).sort({ order: 1 });
@@ -113,12 +124,25 @@ export const updateTask = async (companyId, taskId, actorUser, payload, { permis
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
 
-  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update') || permissions.includes('tasks:assign');
-  if (!isPrivileged) {
+  const isSuper = actorUser?.platformRole === 'SUPER_ADMIN';
+  const hasWildcard = isSuper || isOwner || permissions.includes('*');
+  const canUpdateFields = hasWildcard || permissions.includes('tasks:update');
+  const canAssign = hasWildcard || permissions.includes('tasks:assign');
+
+  if (!canUpdateFields && !canAssign) {
     throw new ApiError(403, 'You do not have permission to update this task', 'FORBIDDEN_TASK_UPDATE');
   }
+  if (payload.assignees !== undefined && !canAssign) {
+    throw new ApiError(403, 'You do not have permission to assign members to this task', 'FORBIDDEN_TASK_ASSIGN');
+  }
+  if (!canUpdateFields) {
+    const blockedFields = ['title', 'description', 'priority', 'plannedDate', 'dueDate', 'tags'].filter((key) => payload[key] !== undefined);
+    if (blockedFields.length) {
+      throw new ApiError(403, 'You can only change assignees on this task', 'FORBIDDEN_TASK_UPDATE');
+    }
+  }
 
-  if (payload.assignees) {
+  if (payload.assignees !== undefined) {
     await ensureAssigneesAreProjectMembers(companyId, task.projectId, payload.assignees);
     task.assignees = payload.assignees;
   }
@@ -141,7 +165,9 @@ export const changeTaskState = async (companyId, taskId, actorUser, { toStateId,
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
 
-  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update') || permissions.includes('tasks:assign');
+  // Members can only move tasks assigned to them. Roles with "Manage any task"
+  // (tasks:manage) can move any task.
+  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:manage');
   const isAssignee = (task.assignees || []).some((id) => String(id) === String(actorUser._id));
   if (!isPrivileged && !isAssignee) {
     throw new ApiError(403, 'You can only change status of tasks assigned to you', 'FORBIDDEN_TASK_STATE_CHANGE');
@@ -172,7 +198,7 @@ export const addNote = async (companyId, taskId, actorUser, note, { permissions 
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
 
-  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update') || permissions.includes('tasks:assign');
+  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:manage');
   const isAssignee = (task.assignees || []).some((id) => String(id) === String(actorUser._id));
   if (!isPrivileged && !isAssignee) {
     throw new ApiError(403, 'You can only add notes to tasks assigned to you', 'FORBIDDEN_TASK_NOTE');
@@ -213,7 +239,7 @@ export const deleteTask = async (companyId, taskId, actorUser, { permissions = [
   const task = await Task.findOne({ _id: taskId, companyId });
   if (!task) throw new ApiError(404, 'Task not found', 'TASK_NOT_FOUND');
 
-  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:update');
+  const isPrivileged = actorUser?.platformRole === 'SUPER_ADMIN' || isOwner || permissions.includes('*') || permissions.includes('tasks:delete');
   if (!isPrivileged) {
     throw new ApiError(403, 'You do not have permission to delete this task', 'FORBIDDEN_TASK_DELETE');
   }

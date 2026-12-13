@@ -16,7 +16,10 @@ const parseBody = (body) => {
 
 export const createTask = asyncHandler(async (req, res) => {
   const payload = parseBody(req.body);
-  const data = await service.createTask(req.company._id, req.params.projectId, req.user._id, payload, req.files || []);
+  const data = await service.createTask(req.company._id, req.params.projectId, req.user._id, payload, req.files || [], {
+    permissions: req.permissions || [],
+    isOwner: !!req.membership?.isOwner,
+  });
   res.status(201).json(new ApiResponse({ message: 'Task created', data }));
 });
 

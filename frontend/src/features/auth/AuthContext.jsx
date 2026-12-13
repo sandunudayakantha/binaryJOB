@@ -68,13 +68,22 @@ export function AuthProvider({ children }) {
     queryClient.clear();
   };
 
+  const permissions = useMemo(() => {
+    if (!activeMembership) return [];
+    if (activeMembership.isOwner) return ['*'];
+    const base = activeMembership.role?.permissions || [];
+    const grants = activeMembership.permissionOverrides?.grant || [];
+    const revokes = new Set(activeMembership.permissionOverrides?.revoke || []);
+    return Array.from(new Set([...base, ...grants])).filter((p) => !revokes.has(p));
+  }, [activeMembership]);
+
   const value = {
     user,
     memberships,
     activeCompanyId,
     activeMembership,
     activeCompany: activeMembership?.company || null,
-    permissions: activeMembership?.isOwner ? ['*'] : (activeMembership?.role?.permissions || []),
+    permissions,
     isSuperAdmin: user?.platformRole === 'SUPER_ADMIN',
     isLoading,
     login,

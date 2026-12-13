@@ -28,11 +28,17 @@ export function ProjectDetailPage() {
   const qc = useQueryClient();
   const { user, permissions } = useAuth();
   const canCreateTask = hasPermission(permissions, 'tasks:create');
-  const canManageProjectMembers = hasPermission(permissions, ['projects:update']); // add/remove project members
-  const canDeleteProject = hasPermission(permissions, ['projects:delete']);
+  const canEditProject = hasPermission(permissions, 'projects:update');
+  const canManageProjectMembers = hasPermission(permissions, 'projects:members');
+  const canDeleteProject = hasPermission(permissions, 'projects:delete');
   const canUpdateTask = hasPermission(permissions, 'tasks:update');
-  const canAssignTasks = hasPermission(permissions, ['tasks:assign', 'tasks:update']); // assign users to tasks
+  const canAssignTasks = hasPermission(permissions, 'tasks:assign');
   const canChangeState = hasPermission(permissions, 'tasks:change_state');
+  const canComment = hasPermission(permissions, 'tasks:comment');
+  const canAttachTasks = hasPermission(permissions, 'tasks:attach');
+  const canDeleteTask = hasPermission(permissions, 'tasks:delete');
+  const canManageAnyTask = hasPermission(permissions, 'tasks:manage');
+  const canEditTask = canUpdateTask || canAssignTasks;
   const [open, setOpen] = useState(false);
   const [memberOpen, setMemberOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -225,6 +231,9 @@ export function ProjectDetailPage() {
 
   const openEditModal = (task, e) => {
     e?.stopPropagation?.();
+    // Swap the task detail modal into the edit form instead of stacking a second modal behind it.
+    setSelectedTask(null);
+    setNote('');
     setEditingTaskId(task?._id || null);
     setForm({
       title: task?.title || '',
@@ -239,10 +248,11 @@ export function ProjectDetailPage() {
     setOpen(true);
   };
 
-  const canDragTask = (task) => {
-    const isAssignee = (task.assignees || []).some((u) => String(u._id || u) === String(user?._id));
-    return canUpdateTask || (canChangeState && isAssignee);
-  };
+  const currentUserId = user?._id || user?.id;
+  const isAssigneeOf = (task) => (task?.assignees || []).some((u) => String(u?._id || u) === String(currentUserId));
+  const canManageStatusOf = (task) => canChangeState && (canManageAnyTask || isAssigneeOf(task));
+  const canNoteOn = (task) => canComment && (canManageAnyTask || isAssigneeOf(task));
+  const canDragTask = (task) => canManageStatusOf(task);
 
   const handleDropOnState = async (stateId) => {
     const task = tasks.find((t) => String(t._id) === String(dragTaskId));
@@ -281,7 +291,7 @@ export function ProjectDetailPage() {
               ))}
             </Select>
           </div>
-          {canManageProjectMembers && <Button variant="secondary" onClick={() => {
+          {canEditProject && <Button variant="secondary" onClick={() => {
             setProjectForm({
               name: project?.name || '',
               key: project?.key || '',
@@ -402,7 +412,7 @@ export function ProjectDetailPage() {
                           e.preventDefault();
                           e.stopPropagation();
                           setFileDragOverTaskId(null);
-                          if (!canUpdateTask) {
+                          if (!canAttachTasks) {
                             toast.error('You do not have permission to attach images to tasks');
                             return;
                           }
@@ -493,7 +503,7 @@ export function ProjectDetailPage() {
                         </div>
 
                         <div className="mt-3 flex items-center gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all duration-200">
-                          {(canAssignTasks || canUpdateTask) && (
+                          {canEditTask && (
                             <button
                               type="button"
                               onClick={(e) => openEditModal(task, e)}
@@ -502,7 +512,7 @@ export function ProjectDetailPage() {
                               <UserPlus size={12} /> Edit
                             </button>
                           )}
-                          {canUpdateTask && (
+                          {canAttachTasks && (
                             <label
                               onClick={(e) => e.stopPropagation()}
                               className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/70 bg-white/60 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-white/90"
@@ -521,7 +531,7 @@ export function ProjectDetailPage() {
                               />
                             </label>
                           )}
-                          {canUpdateTask && (
+                          {canDeleteTask && (
                             <button
                               type="button"
                               title="Delete task"
@@ -545,25 +555,49 @@ export function ProjectDetailPage() {
       )}
 
       <Modal title={editingTaskId ? 'Edit task' : 'Create task'} open={open} onClose={() => { setOpen(false); setEditingTaskId(null); }} wide>
-        <form onSubmit={async (e) => { e.preventDefault(); const payload = { ...form }; if (!canAssignTasks) delete payload.assignees; if (editingTaskId) { try { if (form.attachments?.length) { await addAttachmentsMut.mutateAsync({ taskId: editingTaskId, files: form.attachments }); } await updateTaskMut.mutateAsync({ taskId: editingTaskId, payload }); } catch { /* handled */ } } else { createMut.mutate(payload); } }} className="space-y-4">
-          <FormField label="Title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></FormField>
-          <FormField label="Description"><Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></FormField>
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          const payload = {};
+          if (canUpdateTask || !editingTaskId) {
+            payload.title = form.title;
+            payload.description = form.description;
+            payload.priority = form.priority;
+            payload.plannedDate = form.plannedDate;
+            payload.dueDate = form.dueDate;
+          }
+          if (!editingTaskId) payload.stateId = form.stateId;
+          if (canAssignTasks) payload.assignees = form.assignees;
+          if (!editingTaskId && canAttachTasks) payload.attachments = form.attachments;
+
+          if (editingTaskId) {
+            try {
+              if (form.attachments?.length && canAttachTasks) {
+                await addAttachmentsMut.mutateAsync({ taskId: editingTaskId, files: form.attachments });
+              }
+              if (Object.keys(payload).length) await updateTaskMut.mutateAsync({ taskId: editingTaskId, payload });
+            } catch { /* handled by mutation */ }
+          } else {
+            createMut.mutate(payload);
+          }
+        }} className="space-y-4">
+          <FormField label="Title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required disabled={!!editingTaskId && !canUpdateTask} /></FormField>
+          <FormField label="Description"><Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} disabled={!!editingTaskId && !canUpdateTask} /></FormField>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Priority">
-              <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+              <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} disabled={!!editingTaskId && !canUpdateTask}>
                 <option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
               </Select>
             </FormField>
             <FormField label="State">
-              <Select value={form.stateId} onChange={(e) => setForm({ ...form, stateId: e.target.value })}>
+              <Select value={form.stateId} onChange={(e) => setForm({ ...form, stateId: e.target.value })} disabled={!!editingTaskId}>
                 <option value="">Default state</option>
                 {states.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
               </Select>
             </FormField>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Planned date (day-wise)"><DatePicker value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} placeholder="Pick planned date" /></FormField>
-            <FormField label="Due date"><DatePicker value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} placeholder="Pick due date" /></FormField>
+            <FormField label="Planned date (day-wise)"><DatePicker value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} placeholder="Pick planned date" disabled={!!editingTaskId && !canUpdateTask} /></FormField>
+            <FormField label="Due date"><DatePicker value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} placeholder="Pick due date" disabled={!!editingTaskId && !canUpdateTask} /></FormField>
           </div>
           {canAssignTasks ? (
             <FormField label="Assign members">
@@ -595,28 +629,30 @@ export function ProjectDetailPage() {
               You don't have permission to assign members to tasks.
             </div>
           )}
-          <FormField label="Attachments (images)">
-            <Input
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={(e) => {
-                const files = Array.from(e.target.files || []);
-                e.target.value = '';
-                if (files.length) setImageEditor({ open: true, files, target: { type: 'form' } });
-              }}
-            />
-            {form.attachments?.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {form.attachments.map((f, i) => (
-                  <div key={`${f.name}-${i}`} className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/60 px-3 py-1 text-xs text-slate-700">
-                    <span className="max-w-[180px] truncate">{f.name}</span>
-                    <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setForm((prev) => ({ ...prev, attachments: prev.attachments.filter((_, idx) => idx !== i) }))}>×</button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </FormField>
+          {canAttachTasks && (
+            <FormField label="Attachments (images)">
+              <Input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  e.target.value = '';
+                  if (files.length) setImageEditor({ open: true, files, target: { type: 'form' } });
+                }}
+              />
+              {form.attachments?.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {form.attachments.map((f, i) => (
+                    <div key={`${f.name}-${i}`} className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/60 px-3 py-1 text-xs text-slate-700">
+                      <span className="max-w-[180px] truncate">{f.name}</span>
+                      <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setForm((prev) => ({ ...prev, attachments: prev.attachments.filter((_, idx) => idx !== i) }))}>×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </FormField>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => { setOpen(false); setEditingTaskId(null); }}>Cancel</Button>
             <Button type="submit" disabled={createMut.isPending || updateTaskMut.isPending}>{editingTaskId ? 'Save changes' : 'Create task'}</Button>
@@ -721,8 +757,8 @@ export function ProjectDetailPage() {
             {(() => {
               const task = taskDetail.task;
               const taskStateId = task?.stateId ? String(task.stateId._id || task.stateId) : '';
-              const isAssignee = (task?.assignees || []).some((u) => String(u?._id || u) === String(user?._id));
-              const canChangeThisTask = canUpdateTask || (canChangeState && isAssignee);
+              const canChangeThisTask = canManageStatusOf(task);
+              const canNoteThisTask = canNoteOn(task);
               return (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -731,7 +767,7 @@ export function ProjectDetailPage() {
                       <Badge>{task?.priority}</Badge>
                       {task?.plannedDate && <Badge>Planned: {new Date(task.plannedDate).toLocaleDateString()}</Badge>}
                     </div>
-                    {(canAssignTasks || canUpdateTask) && (
+                    {canEditTask && (
                       <Button variant="secondary" className="h-9 px-4 py-0 text-xs" onClick={() => openEditModal(task)}>Edit</Button>
                     )}
                   </div>
@@ -762,6 +798,11 @@ export function ProjectDetailPage() {
                           <option value="">Default state</option>
                           {states.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
                         </Select>
+                        {!canChangeThisTask && (
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {canChangeState ? 'You can only change the status of tasks assigned to you.' : 'You do not have permission to change task status.'}
+                          </p>
+                        )}
                       </FormField>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -803,14 +844,25 @@ export function ProjectDetailPage() {
                       </FormField>
                     )}
                     <FormField label="Add note">
-                      <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note for this task..." />
+                      <Textarea
+                        rows={3}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder={canNoteThisTask ? 'Add a note for this task...' : 'You can only add notes to tasks assigned to you.'}
+                        disabled={!canNoteThisTask}
+                      />
+                      {!canNoteThisTask && (
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {canComment ? 'This task is view-only for you. Notes are limited to tasks assigned to you.' : 'You do not have permission to add notes.'}
+                        </p>
+                      )}
                     </FormField>
                     <div className="flex justify-end gap-2">
                       <Button variant="secondary" onClick={() => { setSelectedTask(null); setNote(''); }}>Close</Button>
                       <Button
                         variant="secondary"
                         onClick={() => note.trim() && addNoteMut.mutate({ taskId: task?._id, note })}
-                        disabled={!note.trim() || addNoteMut.isPending || !canChangeThisTask}
+                        disabled={!note.trim() || addNoteMut.isPending || !canNoteThisTask}
                       >
                         {addNoteMut.isPending ? 'Adding...' : 'Add note'}
                       </Button>

@@ -13,14 +13,7 @@ import { Input } from '../../components/atoms/Input.jsx';
 import { LoadingScreen } from '../../components/molecules/LoadingScreen.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { hasPermission } from '../../utils/permissions.js';
-
-const PERMS = [
-  'company:switch',
-  'members:read','members:invite','members:update','members:remove',
-  'roles:read','roles:write','workflow:read','workflow:write',
-  'projects:read','projects:create','projects:update','projects:delete',
-  'tasks:read','tasks:create','tasks:update','tasks:assign','tasks:change_state','tasks:comment',
-];
+import { PERMISSION_GROUPS, permissionLabel } from '../../utils/permissionCatalog.js';
 
 export function RolesPage() {
   const { companyId } = useParams();
@@ -36,13 +29,13 @@ export function RolesPage() {
 
   const createMut = useMutation({
     mutationFn: (payload) => companyApi.createRole(companyId, payload),
-    onSuccess: () => { toast.success('Role created'); qc.invalidateQueries({ queryKey: ['roles', companyId] }); setOpen(false); resetForm(); },
+    onSuccess: () => { toast.success('Role created'); qc.invalidateQueries({ queryKey: ['roles', companyId] }); qc.invalidateQueries({ queryKey: ['me'] }); setOpen(false); resetForm(); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to create role'),
   });
 
   const updateMut = useMutation({
     mutationFn: ({ roleId, payload }) => companyApi.updateRole(companyId, roleId, payload),
-    onSuccess: () => { toast.success('Role updated'); qc.invalidateQueries({ queryKey: ['roles', companyId] }); setOpen(false); resetForm(); },
+    onSuccess: () => { toast.success('Role updated'); qc.invalidateQueries({ queryKey: ['roles', companyId] }); qc.invalidateQueries({ queryKey: ['me'] }); setOpen(false); resetForm(); },
     onError: (e) => toast.error(e?.response?.data?.message || 'Failed to update role'),
   });
 
@@ -50,6 +43,11 @@ export function RolesPage() {
   const roles = data?.data || [];
 
   const togglePerm = (p) => setForm((f) => ({ ...f, permissions: f.permissions.includes(p) ? f.permissions.filter((x) => x !== p) : [...f.permissions, p] }));
+  const toggleGroup = (group, enabled) => setForm((f) => {
+    const keys = group.items.map((item) => item.key);
+    const next = f.permissions.filter((p) => !keys.includes(p));
+    return { ...f, permissions: enabled ? [...next, ...keys] : next };
+  });
 
   const openCreate = () => { resetForm(); setOpen(true); };
   const openEdit = (role) => {
@@ -82,7 +80,7 @@ export function RolesPage() {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {(role.permissions || []).slice(0, 8).map((p) => <Badge key={p} className="bg-blue-50/80 text-blue-700 border-blue-200/80">{p}</Badge>)}
+              {(role.permissions || []).slice(0, 8).map((p) => <Badge key={p} title={p} className="bg-blue-50/80 text-blue-700 border-blue-200/80">{permissionLabel(p)}</Badge>)}
               {(role.permissions || []).length > 8 && <Badge className="bg-white/70 text-slate-600 border-slate-300/80">+{role.permissions.length - 8} more</Badge>}
               {!(role.permissions || []).length && <span className="text-sm text-slate-500">No permissions</span>}
             </div>
@@ -98,12 +96,33 @@ export function RolesPage() {
           {editingRole?.isSystem && <p className="text-xs text-slate-500 -mt-2">System role name is fixed, but you can change its permissions.</p>}
           <div>
             <div className="mb-2 text-sm font-medium text-slate-700">Permissions</div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {PERMS.map((p) => (
-                <label key={p} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                  <input type="checkbox" checked={form.permissions.includes(p)} onChange={() => togglePerm(p)} />
-                  <span className="text-slate-700">{p}</span>
-                </label>
+            <p className="mb-3 text-xs text-slate-500">Each toggle controls a specific button or action. The note explains what disappears when the permission is off.</p>
+            <div className="max-h-[52vh] space-y-3 overflow-y-auto pr-1">
+              {PERMISSION_GROUPS.map((group) => (
+                <div key={group.title} className="rounded-2xl border border-white/70 bg-white/35 p-3">
+                  <div className="mb-2 flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-800">{group.title}</div>
+                      <p className="text-[11px] text-slate-500">{group.description}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <button type="button" className="rounded-md border border-white/70 bg-white/70 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-white" onClick={() => toggleGroup(group, true)}>All</button>
+                      <button type="button" className="rounded-md border border-white/70 bg-white/70 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-white" onClick={() => toggleGroup(group, false)}>None</button>
+                    </div>
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {group.items.map((item) => (
+                      <label key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white/45 px-3 py-2 text-sm">
+                        <input type="checkbox" className="mt-0.5" checked={form.permissions.includes(item.key)} onChange={() => togglePerm(item.key)} />
+                        <span className="min-w-0">
+                          <span className="block font-medium text-slate-800">{item.label}</span>
+                          <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{item.description}</span>
+                          <code className="mt-1 block truncate text-[10px] text-slate-400">{item.key}</code>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
